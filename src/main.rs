@@ -41,8 +41,165 @@ const HITLIST_HTML: &str = include_str!("assets/hitlist.html");
 const SETTINGS_HTML: &str = include_str!("assets/settings.html");
 const WELCOME_HTML: &str = include_str!("assets/welcome.html");
 
+const DEFAULT_PRIMARY_COLOR: &str = "#818CF8";
+const MAX_ATTACHMENT_BYTES: u64 = 15 * 1024 * 1024; // 15 MB
+
+fn is_valid_hex_color(color: &str) -> bool {
+    let bytes = color.as_bytes();
+    bytes.len() == 7
+        && bytes[0] == b'#'
+        && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+}
+
+fn sanitize_primary_color(color: &str) -> String {
+    let trimmed = color.trim();
+    if is_valid_hex_color(trimmed) {
+        trimmed.to_string()
+    } else {
+        DEFAULT_PRIMARY_COLOR.to_string()
+    }
+}
+
+fn json_for_html_script(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    for ch in json.chars() {
+        match ch {
+            '<' => out.push_str("\\u003c"),
+            '>' => out.push_str("\\u003e"),
+            '&' => out.push_str("\\u0026"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn is_local_url(url: &str) -> bool {
+    url.starts_with("local://")
+}
+
+fn is_hitlist_url(url: &str) -> bool {
+    url == "local://roster" || url == "local://hitlist"
+}
+
 fn is_settings_url(url: &str) -> bool {
     url == "local://settings" || url.starts_with("local://settings#")
+}
+
+fn has_http_scheme(url: &str) -> bool {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
+}
+
+fn can_access_hitlist(tab_url: Option<&str>) -> bool {
+    tab_url.map(is_hitlist_url).unwrap_or(false)
+}
+
+fn can_set_primary_color(tab_url: Option<&str>) -> bool {
+    tab_url.map(is_settings_url).unwrap_or(false)
+}
+
+fn can_copy_to_clipboard(tab_url: Option<&str>) -> bool {
+    tab_url.map(is_local_url).unwrap_or(false)
+}
+
+fn is_allowed_open_new_tab(tab_url: Option<&str>, target_url: &str) -> bool {
+    let trimmed = target_url.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("about:blank") {
+        return false;
+    }
+    if tab_url.map(is_local_url).unwrap_or(false) {
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("javascript:")
+            || lower.starts_with("data:")
+            || lower.starts_with("vbscript:")
+            || lower.starts_with("file:")
+        {
+            return false;
+        }
+        let formatted = format_input_to_url(trimmed);
+        has_http_scheme(&formatted) || is_local_url(&formatted)
+    } else {
+        has_http_scheme(trimmed)
+    }
+}
+
+fn sanitize_scraped_data(data: ScrapedData) -> Option<ScrapedData> {
+    let url = data.url.trim();
+    if url.is_empty() || url.len() > 2048 || (!has_http_scheme(url) && !is_local_url(url)) {
+        return None;
+    }
+    let job_title: String = data.job_title.trim().chars().take(120).collect();
+    let company: String = data.company.trim().chars().take(80).collect();
+    Some(ScrapedData {
+        url: url.to_string(),
+        job_title,
+        company,
+    })
+}
+
+fn load_attachment_file(path_str: &str, default_name: &str) -> Option<crate::autofill::FilePayload> {
+    let trimmed = path_str.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let p = std::path::Path::new(trimmed);
+    let meta = match std::fs::metadata(p) {
+        Ok(m) if m.is_file() => m,
+        _ => return None,
+    };
+    if meta.len() > MAX_ATTACHMENT_BYTES {
+        eprintln!(
+            "[Tailorbird Host] Skipping attachment {} ({} bytes exceeds {} byte limit)",
+            p.display(),
+            meta.len(),
+            MAX_ATTACHMENT_BYTES
+        );
+        return None;
+    }
+    let bytes = match std::fs::read(p) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("[Tailorbird Host] Failed to read attachment {}: {}", p.display(), e);
+            return None;
+        }
+    };
+    if (bytes.len() as u64) > MAX_ATTACHMENT_BYTES {
+        return None;
+    }
+    let file_name = p
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(default_name)
+        .to_string();
+    let mime_type = match p
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase()
+        .as_str()
+    {
+        "pdf" => "application/pdf",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "doc" => "application/msword",
+        "txt" => "text/plain",
+        "md" => "text/markdown",
+        _ => "application/octet-stream",
+    }
+    .to_string();
+    let base64_data = base64::prelude::BASE64_STANDARD.encode(&bytes);
+    println!(
+        "[Tailorbird Host] Loaded attachment: {} ({} bytes)",
+        p.display(),
+        bytes.len()
+    );
+    Some(crate::autofill::FilePayload {
+        file_name,
+        mime_type,
+        base64_data,
+    })
 }
 
 fn extract_settings_anchor(url: &str) -> Option<&str> {
@@ -55,9 +212,14 @@ fn prepare_settings_html(primary_color: &str) -> String {
 }
 
 fn prepare_settings_html_with_anchor(primary_color: &str, anchor: Option<&str>) -> String {
-    let color_json = serde_json::to_string(primary_color).unwrap_or_else(|_| "\"#818CF8\"".to_string());
+    let safe_color = sanitize_primary_color(primary_color);
+    let color_json = json_for_html_script(
+        &serde_json::to_string(&safe_color).unwrap_or_else(|_| "\"#818CF8\"".to_string()),
+    );
     let anchor_script = if let Some(anc) = anchor {
-        let anc_json = serde_json::to_string(anc).unwrap_or_else(|_| "\"\"".to_string());
+        let anc_json = json_for_html_script(
+            &serde_json::to_string(anc).unwrap_or_else(|_| "\"\"".to_string()),
+        );
         format!(" window.__INITIAL_SECTION_ANCHOR__ = {};", anc_json)
     } else {
         String::new()
@@ -69,7 +231,8 @@ fn prepare_settings_html_with_anchor(primary_color: &str, anchor: Option<&str>) 
 }
 
 fn prepare_hitlist_html(targets: &[crate::prospect::HitListTarget]) -> String {
-    let data_json = serde_json::to_string(targets).unwrap_or_else(|_| "[]".to_string());
+    let raw_json = serde_json::to_string(targets).unwrap_or_else(|_| "[]".to_string());
+    let data_json = json_for_html_script(&raw_json);
     HITLIST_HTML.replace(
         "/*__INITIAL_DATA__*/",
         &format!("window.__INITIAL_HITLIST_DATA__ = {};", data_json),
@@ -110,9 +273,12 @@ fn setup_macos_menu() {
 }
 
 fn prepare_left_pane_html(primary_color: &str) -> String {
-    let color_json = serde_json::to_string(primary_color).unwrap_or_else(|_| "\"#818CF8\"".to_string());
+    let safe_color = sanitize_primary_color(primary_color);
+    let color_json = json_for_html_script(
+        &serde_json::to_string(&safe_color).unwrap_or_else(|_| "\"#818CF8\"".to_string()),
+    );
     LEFT_PANE_HTML
-        .replace("/*__PRIMARY_COLOR__*/ #818CF8", primary_color)
+        .replace("/*__PRIMARY_COLOR__*/ #818CF8", &safe_color)
         .replace(
             "let currentPrimaryColor = (window.__INITIAL_PRIMARY_COLOR__)",
             &format!("window.__INITIAL_PRIMARY_COLOR__ = {}; let currentPrimaryColor = (window.__INITIAL_PRIMARY_COLOR__)", color_json),
@@ -439,6 +605,8 @@ const WINDOW_HOOKS_SCRIPT: &str = r#"(function() {
         } catch(_) {}
     }
 
+    window.__TB_DETECT_FAVICON = detectFavicon;
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', detectFavicon);
     } else {
@@ -622,6 +790,8 @@ enum AppEvent {
     SetLeftWidth { width: f64 },
     SetPrimaryColor { color: String },
     ScrapeCurrentPage,
+    ResumeImported { result: Result<Vec<WorkHistoryEntry>, String> },
+    ExportProspectsCsv { csv: String },
     McpStateChanged { reload_data: bool },
     Back,
     Forward,
@@ -753,7 +923,11 @@ enum IpcMessage {
     McpUndo,
 }
 
-fn handle_common_shortcut_ipc(msg: &IpcMessage, proxy: &EventLoopProxy<AppEvent>) -> bool {
+fn handle_common_shortcut_ipc(
+    msg: &IpcMessage,
+    proxy: &EventLoopProxy<AppEvent>,
+    tab_origin_url: Option<Option<&str>>,
+) -> bool {
     match msg {
         IpcMessage::Back => {
             let _ = proxy.send_event(AppEvent::Back);
@@ -776,11 +950,18 @@ fn handle_common_shortcut_ipc(msg: &IpcMessage, proxy: &EventLoopProxy<AppEvent>
             true
         }
         IpcMessage::NewTab { url } => {
-            let target_url = url
-                .as_ref()
-                .filter(|u| !u.trim().is_empty() && u.trim() != "about:blank")
-                .cloned()
-                .unwrap_or_else(|| "local://welcome".to_string());
+            let target_url = match url.as_ref().filter(|u| !u.trim().is_empty() && u.trim() != "about:blank") {
+                Some(u) => {
+                    if let Some(origin) = tab_origin_url {
+                        if !is_allowed_open_new_tab(origin, u) {
+                            eprintln!("[Tailorbird Security] Blocked NEW_TAB from {:?} to disallowed URL: {}", origin, u);
+                            return true;
+                        }
+                    }
+                    u.clone()
+                }
+                None => "local://welcome".to_string(),
+            };
             let _ = proxy.send_event(AppEvent::CreateTab {
                 url: target_url,
                 activate: true,
@@ -896,6 +1077,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ) -> i32;
 
         unsafe {
+            use windows_sys::Win32::Foundation::FreeLibrary;
             use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA};
             let h_dwm = LoadLibraryA(c"dwmapi.dll".as_ptr() as *const u8);
             if !h_dwm.is_null() {
@@ -918,6 +1100,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         std::mem::size_of::<u32>() as u32,
                     );
                 }
+                FreeLibrary(h_dwm);
             }
         }
     }
@@ -947,6 +1130,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let left_width_holder = Arc::new(Mutex::new(initial_left_width));
     let window_size_holder = Arc::new(Mutex::new((init_win_w, init_win_h)));
     let scale_factor_holder = Arc::new(Mutex::new(window.scale_factor()));
+    let pending_scrape_tab: Arc<Mutex<Option<(usize, std::time::Instant)>>> =
+        Arc::new(Mutex::new(None));
 
     let left_for_ipc = left_wv_holder.clone();
     let left_width_for_ipc = left_width_holder.clone();
@@ -958,7 +1143,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "windows")]
     let scale_factor_for_ipc = scale_factor_holder.clone();
 
-    let initial_primary_color = initial_app_data.primary_color.clone().unwrap_or_else(|| "#818CF8".to_string());
+    let initial_primary_color = initial_app_data
+        .primary_color
+        .as_deref()
+        .map(sanitize_primary_color)
+        .unwrap_or_else(|| DEFAULT_PRIMARY_COLOR.to_string());
     let tb_init_script = format!(
         "window.__INITIAL_PRIMARY_COLOR__ = {};\n{}",
         serde_json::to_string(&initial_primary_color).unwrap_or_default(),
@@ -1026,7 +1215,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .with_background_color((17, 20, 28, 255)) // #11141C match theme
         .with_initialization_script(&init_script)
-        .with_devtools(true)
+        .with_devtools(cfg!(debug_assertions))
         .with_new_window_req_handler({
             let proxy_left = proxy.clone();
             move |url, _features| {
@@ -1057,65 +1246,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let hwnd_for_ipc = hwnd_raw;
 
             move |req| {
-                let body = req.body();
-                if let Ok(msg) = serde_json::from_str::<IpcMessage>(body) {
-                    if handle_common_shortcut_ipc(&msg, &proxy_ipc) {
-                        return;
-                    }
+                let Ok(msg) = serde_json::from_str::<IpcMessage>(req.body()) else {
+                    return;
+                };
+                if handle_common_shortcut_ipc(&msg, &proxy_ipc, None) {
+                    return;
                 }
-                match serde_json::from_str::<IpcMessage>(body) {
-                    Ok(IpcMessage::Autofill { mut data }) => {
+                match msg {
+                    IpcMessage::Autofill { mut data } => {
                         println!("[Tailorbird Host] Triggering AUTOFILL for: {}", data.full_name);
 
-                        // Attach Resume file bytes if local path exists
-                        if !data.resume_path.trim().is_empty() {
-                            let p = std::path::Path::new(data.resume_path.trim());
-                            if p.exists() && p.is_file() {
-                                if let Ok(bytes) = std::fs::read(p) {
-                                    let file_name = p.file_name().and_then(|s| s.to_str()).unwrap_or("Resume.pdf").to_string();
-                                    let mime_type = match p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase().as_str() {
-                                        "pdf" => "application/pdf",
-                                        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                        "doc" => "application/msword",
-                                        "txt" => "text/plain",
-                                        "md" => "text/markdown",
-                                        _ => "application/octet-stream",
-                                    }.to_string();
-                                    let base64_data = base64::prelude::BASE64_STANDARD.encode(&bytes);
-                                    data.resume_file = Some(crate::autofill::FilePayload {
-                                        file_name,
-                                        mime_type,
-                                        base64_data,
-                                    });
-                                    println!("[Tailorbird Host] Loaded resume attachment: {} ({} bytes)", p.display(), bytes.len());
-                                }
-                            }
-                        }
-
-                        // Attach Cover Letter file bytes if local path exists
-                        if !data.cover_letter_path.trim().is_empty() {
-                            let p = std::path::Path::new(data.cover_letter_path.trim());
-                            if p.exists() && p.is_file() {
-                                if let Ok(bytes) = std::fs::read(p) {
-                                    let file_name = p.file_name().and_then(|s| s.to_str()).unwrap_or("Cover_Letter.pdf").to_string();
-                                    let mime_type = match p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase().as_str() {
-                                        "pdf" => "application/pdf",
-                                        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                        "doc" => "application/msword",
-                                        "txt" => "text/plain",
-                                        "md" => "text/markdown",
-                                        _ => "application/octet-stream",
-                                    }.to_string();
-                                    let base64_data = base64::prelude::BASE64_STANDARD.encode(&bytes);
-                                    data.cover_letter_file = Some(crate::autofill::FilePayload {
-                                        file_name,
-                                        mime_type,
-                                        base64_data,
-                                    });
-                                    println!("[Tailorbird Host] Loaded cover letter attachment: {} ({} bytes)", p.display(), bytes.len());
-                                }
-                            }
-                        }
+                        data.resume_file = load_attachment_file(&data.resume_path, "Resume.pdf");
+                        data.cover_letter_file =
+                            load_attachment_file(&data.cover_letter_path, "Cover_Letter.pdf");
 
                         let injection_script = generate_autofill_script(&data);
 
@@ -1130,19 +1273,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
-                    Ok(IpcMessage::Navigate { url }) => {
+                    IpcMessage::Navigate { url } => {
                         let _ = proxy_ipc.send_event(AppEvent::NavigateActiveTab { url });
                     }
-                    Ok(IpcMessage::RunSearch { query }) => {
+                    IpcMessage::RunSearch { query } => {
                         let _ = proxy_ipc.send_event(AppEvent::RunSearch { query });
                     }
-                    Ok(IpcMessage::OpenNewTab { url }) => {
+                    IpcMessage::OpenNewTab { url } => {
                         let _ = proxy_ipc.send_event(AppEvent::CreateTab {
                             url,
                             activate: true,
                         });
                     }
-                    Ok(IpcMessage::PickResumeFile) => {
+                    IpcMessage::PickResumeFile => {
                         if let Some(file) = rfd::FileDialog::new()
                             .set_title("Select Resume File")
                             .add_filter("Resume / CV Files", &["pdf", "txt", "md", "json", "docx"])
@@ -1158,7 +1301,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
-                    Ok(IpcMessage::PickCoverLetterFile) => {
+                    IpcMessage::PickCoverLetterFile => {
                         if let Some(file) = rfd::FileDialog::new()
                             .set_title("Select Cover Letter File")
                             .add_filter("Cover Letter Files", &["pdf", "docx", "doc", "txt", "md"])
@@ -1174,55 +1317,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
-                    Ok(IpcMessage::ImportResume { source }) => {
-                        println!("[Tailorbird Host] Importing and scanning resume from: {}", source);
-                        match load_resume_text(&source) {
-                            Ok(text) => {
+                    IpcMessage::ImportResume { source } => {
+                        let proxy_import = proxy_ipc.clone();
+                        std::thread::spawn(move || {
+                            println!("[Tailorbird Host] Importing and scanning resume from: {}", source);
+                            let result = load_resume_text(&source).map(|text| {
                                 let entries = parse_work_history(&text);
                                 println!("[Tailorbird Host] Successfully parsed {} work history entries.", entries.len());
-                                if let Ok(guard) = left_holder.lock() {
-                                    if let Some(ref left_wv) = *guard {
-                                        let json_entries = serde_json::to_string(&entries).unwrap_or_else(|_| "[]".to_string());
-                                        let js = format!("if (window.setWorkHistory) {{ window.setWorkHistory({}); }}", json_entries);
-                                        let _ = left_wv.evaluate_script(&js);
-                                    }
-                                }
-                            }
-                            Err(err) => {
-                                eprintln!("[Tailorbird Host] Error reading resume: {}", err);
-                                if let Ok(guard) = left_holder.lock() {
-                                    if let Some(ref left_wv) = *guard {
-                                        let js = format!(
-                                            "if (window.showErrorAlert) {{ window.showErrorAlert({}, 'Failed to Read Resume'); }} else {{ alert({}); }}",
-                                            serde_json::to_string(&err).unwrap_or_default(),
-                                            serde_json::to_string(&err).unwrap_or_default()
-                                        );
-                                        let _ = left_wv.evaluate_script(&js);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Ok(IpcMessage::ScrapeCurrentPage) => {
-                        let _ = proxy_ipc.send_event(AppEvent::ScrapeCurrentPage);
-                    }
-                    Ok(IpcMessage::ExportProspectsCsv { csv }) => {
-                        std::thread::spawn(move || {
-                            if let Some(path) = rfd::FileDialog::new()
-                                .set_title("Export Prospects as CSV")
-                                .set_file_name("tailorbird_prospects.csv")
-                                .add_filter("CSV Files", &["csv"])
-                                .save_file()
-                            {
-                                if let Err(e) = std::fs::write(&path, &csv) {
-                                    eprintln!("[Tailorbird Host] Failed to save CSV file: {}", e);
-                                } else {
-                                    println!("[Tailorbird Host] Successfully exported prospects to {:?}", path);
-                                }
-                            }
+                                entries
+                            });
+                            let _ = proxy_import.send_event(AppEvent::ResumeImported { result });
                         });
                     }
-                    Ok(IpcMessage::StartResize) => {
+                    IpcMessage::ExportProspectsCsv { csv } => {
+                        let _ = proxy_ipc.send_event(AppEvent::ExportProspectsCsv { csv });
+                    }
+                    IpcMessage::StartResize => {
                         #[cfg(target_os = "windows")]
                         {
                             let proxy_resize = proxy_ipc.clone();
@@ -1272,13 +1382,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             });
                         }
                     }
-                    Ok(IpcMessage::SetLeftWidth { width }) => {
+                    IpcMessage::SetLeftWidth { width } => {
                         let _ = proxy_ipc.send_event(AppEvent::SetLeftWidth { width });
                     }
-                    Ok(IpcMessage::SetPrimaryColor { color }) => {
+                    IpcMessage::SetPrimaryColor { color } => {
                         let _ = proxy_ipc.send_event(AppEvent::SetPrimaryColor { color });
                     }
-                    Ok(IpcMessage::SaveData {
+                    IpcMessage::SaveData {
                         candidate_profile,
                         resume_source,
                         cover_letter_source,
@@ -1289,10 +1399,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         split_width,
                         drawer_states,
                         primary_color,
-                    }) => {
+                    } => {
                         let cur_w = split_width.unwrap_or_else(|| *left_w_holder.lock().unwrap());
                         let existing = load_stored_data();
-                        let chosen_color = primary_color.or(existing.primary_color);
+                        let chosen_color = primary_color
+                            .map(|c| sanitize_primary_color(&c))
+                            .or_else(|| existing.primary_color.as_deref().map(sanitize_primary_color));
                         let data = AppData {
                             candidate_profile,
                             resume_source,
@@ -1331,7 +1443,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
-                    Ok(IpcMessage::LoadData) => {
+                    IpcMessage::LoadData => {
                         let data = load_stored_data();
                         let json_str = serde_json::to_string(&data).unwrap_or_else(|_| "{}".to_string());
                         let mcp_status_str = serde_json::to_string(&mcp_mgr.status()).unwrap_or_else(|_| "{}".to_string());
@@ -1345,14 +1457,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
-                    Ok(IpcMessage::SetMcpEnabled { enabled }) => {
+                    IpcMessage::SetMcpEnabled { enabled } => {
                         let proxy_for_mcp = proxy_ipc.clone();
                         mcp_mgr.set_enabled(enabled, move |_summary| {
                             let _ = proxy_for_mcp.send_event(AppEvent::McpStateChanged { reload_data: true });
                         });
                         let _ = proxy_ipc.send_event(AppEvent::McpStateChanged { reload_data: false });
                     }
-                    Ok(IpcMessage::McpUndo) => {
+                    IpcMessage::McpUndo => {
                         if let Some(snapshot) = mcp_mgr.pop_undo() {
                             println!("[Tailorbird MCP] Reverting snapshot: {}", snapshot.action_label);
                             if let Err(e) = save_stored_data(&snapshot.data) {
@@ -1361,7 +1473,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let _ = proxy_ipc.send_event(AppEvent::McpStateChanged { reload_data: true });
                         }
                     }
-                    Ok(IpcMessage::CopyToClipboard { text }) => {
+                    IpcMessage::CopyToClipboard { text } => {
                         if let Ok(mut clipboard) = arboard::Clipboard::new() {
                             let _ = clipboard.set_text(text);
                         }
@@ -1388,29 +1500,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             size: Size::Logical(LogicalSize::new(initial_right_width, TOOLBAR_HEIGHT)),
         })
         .with_background_color((14, 17, 24, 255)) // #0E1118 match tab bar theme
-        .with_devtools(true)
+        .with_devtools(cfg!(debug_assertions))
         .with_initialization_script(&tb_init_script)
         .with_html(TOOLBAR_HTML)
         .with_ipc_handler({
             let proxy_tb = proxy.clone();
             move |req| {
-                let body = req.body();
-                if let Ok(msg) = serde_json::from_str::<IpcMessage>(body) {
-                    if handle_common_shortcut_ipc(&msg, &proxy_tb) {
-                        return;
-                    }
+                let Ok(msg) = serde_json::from_str::<IpcMessage>(req.body()) else {
+                    return;
+                };
+                if handle_common_shortcut_ipc(&msg, &proxy_tb, None) {
+                    return;
                 }
-                match serde_json::from_str::<IpcMessage>(body) {
-                    Ok(IpcMessage::Navigate { url }) => {
+                match msg {
+                    IpcMessage::Navigate { url } => {
                         let _ = proxy_tb.send_event(AppEvent::NavigateActiveTab { url });
                     }
-                    Ok(IpcMessage::RunSearch { query }) => {
+                    IpcMessage::RunSearch { query } => {
                         let _ = proxy_tb.send_event(AppEvent::RunSearch { query });
                     }
-                    Ok(IpcMessage::SwitchTab { id }) => {
+                    IpcMessage::SwitchTab { id } => {
                         let _ = proxy_tb.send_event(AppEvent::SwitchTab { id });
                     }
-                    Ok(IpcMessage::CloseTab { id }) => {
+                    IpcMessage::CloseTab { id } => {
                         let _ = proxy_tb.send_event(AppEvent::CloseTab { id });
                     }
                     _ => {}
@@ -1428,11 +1540,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let left_holder = left_for_ipc.clone();
         let toolbar_holder = toolbar_wv_holder.clone();
         let tabs_factory_holder = tabs_holder.clone();
+        let pending_scrape_factory = pending_scrape_tab.clone();
 
         move |win: &tao::window::Window, tab_id: usize, url: &str, bounds: Rect, visible: bool| -> Result<WebView, Box<dyn std::error::Error>> {
             let is_mock = url == "local://mock";
             let is_welcome = url == "local://welcome";
-            let is_hitlist = url == "local://hitlist" || url == "local://roster";
+            let is_hitlist = is_hitlist_url(url);
             let is_settings = is_settings_url(url);
             let settings_anchor = extract_settings_anchor(url);
             let proxy_title = proxy.clone();
@@ -1442,6 +1555,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let left_h = left_holder.clone();
             let toolbar_h = toolbar_holder.clone();
             let tabs_h = tabs_factory_holder.clone();
+            let tabs_for_new_win = tabs_factory_holder.clone();
+            let pending_scrape_h = pending_scrape_factory.clone();
 
             let builder = WebViewBuilder::new();
             #[cfg(target_os = "windows")]
@@ -1454,7 +1569,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .with_bounds(bounds)
                 .with_background_color((11, 13, 19, 255)) // #0B0D13 match welcome/dark canvas
                 .with_visible(visible)
-                .with_devtools(true)
+                .with_devtools(cfg!(debug_assertions))
                 .with_initialization_script(&tab_init_script)
                 .with_new_window_req_handler({
                     let proxy_new_win = proxy_new_win.clone();
@@ -1468,12 +1583,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
 
                         let actual_url = unwrap_safety_url(&target_url);
+                        let cur_url = tabs_for_new_win
+                            .lock()
+                            .ok()
+                            .and_then(|g| g.iter().find(|t| t.id == tab_id).map(|t| t.url.clone()));
 
-                        if !actual_url.is_empty() && actual_url != "about:blank" {
+                        if is_allowed_open_new_tab(cur_url.as_deref(), &actual_url) {
                             let _ = proxy_new_win.send_event(AppEvent::CreateTab {
                                 url: actual_url,
                                 activate: true,
                             });
+                        } else if !actual_url.is_empty() && actual_url != "about:blank" {
+                            eprintln!(
+                                "[Tailorbird Security] Blocked new window request from tab #{} ({:?}) to: {}",
+                                tab_id, cur_url, actual_url
+                            );
                         }
                         NewWindowResponse::Deny
                     }
@@ -1503,14 +1627,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let toolbar_h = toolbar_h.clone();
                     let proxy_ipc = proxy_ipc.clone();
                     move |req| {
-                        let body = req.body();
-                        if let Ok(msg) = serde_json::from_str::<IpcMessage>(body) {
-                            if handle_common_shortcut_ipc(&msg, &proxy_ipc) {
-                                return;
-                            }
+                        let Ok(msg) = serde_json::from_str::<IpcMessage>(req.body()) else {
+                            return;
+                        };
+                        let cur_url = tabs_h
+                            .lock()
+                            .ok()
+                            .and_then(|g| g.iter().find(|t| t.id == tab_id).map(|t| t.url.clone()));
+                        if handle_common_shortcut_ipc(&msg, &proxy_ipc, Some(cur_url.as_deref())) {
+                            return;
                         }
-                        match serde_json::from_str::<IpcMessage>(body) {
-                            Ok(IpcMessage::RecordPageData { data }) => {
+                        match msg {
+                            IpcMessage::RecordPageData { data } => {
+                                let scrape_authorized = pending_scrape_h
+                                    .lock()
+                                    .ok()
+                                    .map(|mut pending| {
+                                        if let Some((expected_tab_id, started_at)) = *pending {
+                                            if expected_tab_id == tab_id
+                                                && started_at.elapsed() <= std::time::Duration::from_secs(10)
+                                            {
+                                                *pending = None;
+                                                return true;
+                                            }
+                                        }
+                                        false
+                                    })
+                                    .unwrap_or(false);
+                                if !scrape_authorized {
+                                    eprintln!(
+                                        "[Tailorbird Security] Ignored unsolicited RECORD_PAGE_DATA from tab #{}",
+                                        tab_id
+                                    );
+                                    return;
+                                }
+                                let Some(data) = sanitize_scraped_data(data) else {
+                                    eprintln!(
+                                        "[Tailorbird Security] Rejected invalid RECORD_PAGE_DATA payload from tab #{}",
+                                        tab_id
+                                    );
+                                    return;
+                                };
                                 println!("[Tailorbird Host] Scraped listing: {} at {}", data.job_title, data.company);
                                 if let Ok(guard) = left_h.lock() {
                                     if let Some(ref left_wv) = *guard {
@@ -1525,7 +1682,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                             }
-                            Ok(IpcMessage::SaveHitList { hit_list }) => {
+                            IpcMessage::SaveHitList { hit_list } => {
+                                if !can_access_hitlist(cur_url.as_deref()) {
+                                    eprintln!(
+                                        "[Tailorbird Security] Blocked SAVE_HIT_LIST from non-roster tab #{} ({:?})",
+                                        tab_id, cur_url
+                                    );
+                                    return;
+                                }
                                 let mut data = load_stored_data();
                                 data.hit_list = hit_list;
                                 if let Err(e) = save_stored_data(&data) {
@@ -1541,7 +1705,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                             }
-                            Ok(IpcMessage::LoadHitList) => {
+                            IpcMessage::LoadHitList => {
+                                if !can_access_hitlist(cur_url.as_deref()) {
+                                    eprintln!(
+                                        "[Tailorbird Security] Blocked LOAD_HIT_LIST from non-roster tab #{} ({:?})",
+                                        tab_id, cur_url
+                                    );
+                                    return;
+                                }
                                 let stored = load_stored_data();
                                 let data_json = serde_json::to_string(&stored.hit_list).unwrap_or_else(|_| "[]".to_string());
                                 let js = format!("if (window.setHitListData) {{ window.setHitListData({}); }}", data_json);
@@ -1551,22 +1722,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                             }
-                            Ok(IpcMessage::OpenNewTab { url }) => {
+                            IpcMessage::OpenNewTab { url } => {
+                                if !is_allowed_open_new_tab(cur_url.as_deref(), &url) {
+                                    eprintln!(
+                                        "[Tailorbird Security] Blocked OPEN_NEW_TAB from tab #{} ({:?}) to: {}",
+                                        tab_id, cur_url, url
+                                    );
+                                    return;
+                                }
                                 let _ = proxy_ipc.send_event(AppEvent::CreateTab {
                                     url,
                                     activate: true,
                                 });
                             }
-                            Ok(IpcMessage::SetPrimaryColor { color }) => {
+                            IpcMessage::SetPrimaryColor { color } => {
+                                if !can_set_primary_color(cur_url.as_deref()) {
+                                    eprintln!(
+                                        "[Tailorbird Security] Blocked SET_PRIMARY_COLOR from non-settings tab #{} ({:?})",
+                                        tab_id, cur_url
+                                    );
+                                    return;
+                                }
                                 let _ = proxy_ipc.send_event(AppEvent::SetPrimaryColor { color });
                             }
-                            Ok(IpcMessage::TabFaviconDetected { favicon }) => {
-                                let _ = proxy_ipc.send_event(AppEvent::TabFaviconChanged {
-                                    id: tab_id,
-                                    favicon,
-                                });
+                            IpcMessage::TabFaviconDetected { favicon } => {
+                                let trimmed = favicon.trim();
+                                if has_http_scheme(trimmed) || trimmed.starts_with("data:image/") {
+                                    let _ = proxy_ipc.send_event(AppEvent::TabFaviconChanged {
+                                        id: tab_id,
+                                        favicon: trimmed.to_string(),
+                                    });
+                                }
                             }
-                            Ok(IpcMessage::CopyToClipboard { text }) => {
+                            IpcMessage::CopyToClipboard { text } => {
+                                if !can_copy_to_clipboard(cur_url.as_deref()) {
+                                    eprintln!(
+                                        "[Tailorbird Security] Blocked COPY_TO_CLIPBOARD from non-local tab #{} ({:?})",
+                                        tab_id, cur_url
+                                    );
+                                    return;
+                                }
                                 if let Ok(mut clipboard) = arboard::Clipboard::new() {
                                     let _ = clipboard.set_text(text);
                                 }
@@ -1586,7 +1781,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 builder.with_html(&html).build_as_child(win)?
             } else if is_settings {
                 let stored = load_stored_data();
-                let current_color = stored.primary_color.unwrap_or_else(|| "#818CF8".to_string());
+                let current_color = stored
+    .primary_color
+    .as_deref()
+    .map(sanitize_primary_color)
+    .unwrap_or_else(|| DEFAULT_PRIMARY_COLOR.to_string());
                 let html = prepare_settings_html_with_anchor(&current_color, settings_anchor);
                 builder.with_html(&html).build_as_child(win)?
             } else {
@@ -1608,7 +1807,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = webview.evaluate_script(&js);
             } else if is_settings {
                 let stored = load_stored_data();
-                let current_color = stored.primary_color.unwrap_or_else(|| "#818CF8".to_string());
+                let current_color = stored
+    .primary_color
+    .as_deref()
+    .map(sanitize_primary_color)
+    .unwrap_or_else(|| DEFAULT_PRIMARY_COLOR.to_string());
                 let anchor_call = if let Some(anc) = settings_anchor {
                     format!(
                         " if (window.scrollToSettingsSection) {{ window.scrollToSettingsSection({}); }}",
@@ -1709,7 +1912,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Some(existing_id) = already_open_id {
                         let mut tabs = tabs_holder.lock().unwrap();
                         let stored = load_stored_data();
-                        let current_color = stored.primary_color.unwrap_or_else(|| "#818CF8".to_string());
+                        let current_color = stored
+    .primary_color
+    .as_deref()
+    .map(sanitize_primary_color)
+    .unwrap_or_else(|| DEFAULT_PRIMARY_COLOR.to_string());
                         let anchor_js = if let Some(anc) = extract_settings_anchor(&formatted_url) {
                             format!(
                                 " if (window.scrollToSettingsSection) {{ window.scrollToSettingsSection({}); }}",
@@ -1979,7 +2186,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let _ = tab.webview.evaluate_script(&js);
                         } else if is_settings_url(&formatted) {
                             let stored = load_stored_data();
-                            let current_color = stored.primary_color.unwrap_or_else(|| "#818CF8".to_string());
+                            let current_color = stored
+    .primary_color
+    .as_deref()
+    .map(sanitize_primary_color)
+    .unwrap_or_else(|| DEFAULT_PRIMARY_COLOR.to_string());
                             let anchor = extract_settings_anchor(&formatted);
                             let html = prepare_settings_html_with_anchor(&current_color, anchor);
                             let _ = tab.webview.load_html(&html);
@@ -2088,6 +2299,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     coordinator_for_loop(Some(width));
                 }
                 AppEvent::SetPrimaryColor { color } => {
+                    let color = sanitize_primary_color(&color);
                     println!("[Tailorbird EventLoop] SetPrimaryColor applied: {}", color);
                     let mut data = load_stored_data();
                     data.primary_color = Some(color.clone());
@@ -2167,7 +2379,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let _ = tab.webview.evaluate_script(&js);
                         } else if is_settings_url(&tab.url) {
                             let stored = load_stored_data();
-                            let current_color = stored.primary_color.unwrap_or_else(|| "#818CF8".to_string());
+                            let current_color = stored
+    .primary_color
+    .as_deref()
+    .map(sanitize_primary_color)
+    .unwrap_or_else(|| DEFAULT_PRIMARY_COLOR.to_string());
                             let anchor = extract_settings_anchor(&tab.url);
                             let html = prepare_settings_html_with_anchor(&current_color, anchor);
                             let _ = tab.webview.load_html(&html);
@@ -2217,8 +2433,58 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Ok(guard) = tabs_holder.lock() {
                         let active_id = *active_tab_id_holder.lock().unwrap();
                         if let Some(tab) = guard.iter().find(|t| t.id == active_id) {
+                            if let Ok(mut pending) = pending_scrape_tab.lock() {
+                                *pending = Some((active_id, std::time::Instant::now()));
+                            }
                             let _ = tab.webview.evaluate_script(SCRAPE_PAGE_SCRIPT);
                         }
+                    }
+                }
+                AppEvent::ResumeImported { result } => match result {
+                    Ok(entries) => {
+                        if let Ok(guard) = left_wv_holder.lock() {
+                            if let Some(ref left_wv) = *guard {
+                                let json_entries = serde_json::to_string(&entries)
+                                    .unwrap_or_else(|_| "[]".to_string());
+                                let js = format!(
+                                    "if (window.setWorkHistory) {{ window.setWorkHistory({}); }}",
+                                    json_entries
+                                );
+                                let _ = left_wv.evaluate_script(&js);
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!("[Tailorbird Host] Error reading resume: {}", err);
+                        if let Ok(guard) = left_wv_holder.lock() {
+                            if let Some(ref left_wv) = *guard {
+                                let err_json = serde_json::to_string(&err).unwrap_or_default();
+                                let js = format!(
+                                    "if (window.showErrorAlert) {{ window.showErrorAlert({}, 'Failed to Read Resume'); }} else {{ alert({}); }}",
+                                    err_json, err_json
+                                );
+                                let _ = left_wv.evaluate_script(&js);
+                            }
+                        }
+                    }
+                },
+                AppEvent::ExportProspectsCsv { csv } => {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .set_title("Export Prospects as CSV")
+                        .set_file_name("tailorbird_prospects.csv")
+                        .add_filter("CSV Files", &["csv"])
+                        .save_file()
+                    {
+                        std::thread::spawn(move || {
+                            if let Err(e) = std::fs::write(&path, &csv) {
+                                eprintln!("[Tailorbird Host] Failed to save CSV file: {}", e);
+                            } else {
+                                println!(
+                                    "[Tailorbird Host] Successfully exported prospects to {:?}",
+                                    path
+                                );
+                            }
+                        });
                     }
                 }
                 AppEvent::CloseActiveTab => {
@@ -2583,5 +2849,103 @@ mod tests {
             }
             _ => panic!("Expected TabFaviconDetected variant"),
         }
+    }
+
+    #[test]
+    fn test_json_for_html_script_escapes_dangerous_chars() {
+        let raw = "{\"name\":\"</script><img src=x>&\u{2028}\u{2029}\"}";
+        let escaped = json_for_html_script(raw);
+        assert!(!escaped.contains('<'));
+        assert!(!escaped.contains('>'));
+        assert!(!escaped.contains('&'));
+        assert!(!escaped.contains('\u{2028}'));
+        assert!(!escaped.contains('\u{2029}'));
+        assert!(escaped.contains("\\u003c/script\\u003e"));
+        assert!(escaped.contains("\\u0026"));
+        assert!(escaped.contains("\\u2028"));
+        assert!(escaped.contains("\\u2029"));
+
+        let target = crate::prospect::HitListTarget {
+            id: "t-xss".to_string(),
+            company_name: "</script><script>alert(1)</script>".to_string(),
+            ..Default::default()
+        };
+        let html = prepare_hitlist_html(&[target]);
+        assert!(!html.contains("</script><script>alert(1)</script>"));
+        assert!(html.contains("\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e"));
+    }
+
+    #[test]
+    fn test_primary_color_validation_and_fallback() {
+        assert!(is_valid_hex_color("#818CF8"));
+        assert!(is_valid_hex_color("#00ffaa"));
+        assert!(!is_valid_hex_color("#fff"));
+        assert!(!is_valid_hex_color("818CF8"));
+        assert!(!is_valid_hex_color("#12345G"));
+        assert!(!is_valid_hex_color("#818CF8; background:url(javascript:alert(1))"));
+
+        assert_eq!(sanitize_primary_color("#10B981"), "#10B981");
+        assert_eq!(sanitize_primary_color("  #aabbcc  "), "#aabbcc");
+        assert_eq!(sanitize_primary_color("red"), DEFAULT_PRIMARY_COLOR);
+        assert_eq!(
+            sanitize_primary_color("#123456</style><script>alert(1)</script>"),
+            DEFAULT_PRIMARY_COLOR
+        );
+
+        let left_html = prepare_left_pane_html("red; }</style><script>alert(1)</script>");
+        assert!(left_html.contains(DEFAULT_PRIMARY_COLOR));
+        assert!(!left_html.contains("red; }</style><script>alert(1)</script>"));
+    }
+
+    #[test]
+    fn test_tab_ipc_origin_gating_helpers() {
+        // Hit list / outreach roster gating
+        assert!(can_access_hitlist(Some("local://roster")));
+        assert!(can_access_hitlist(Some("local://hitlist")));
+        assert!(!can_access_hitlist(Some("local://settings")));
+        assert!(!can_access_hitlist(Some("https://evil.example")));
+        assert!(!can_access_hitlist(None));
+
+        // Settings / primary color gating
+        assert!(can_set_primary_color(Some("local://settings")));
+        assert!(can_set_primary_color(Some("local://settings#mcp-config")));
+        assert!(!can_set_primary_color(Some("local://roster")));
+        assert!(!can_set_primary_color(Some("https://evil.example")));
+        assert!(!can_set_primary_color(None));
+
+        // Clipboard gating
+        assert!(can_copy_to_clipboard(Some("local://roster")));
+        assert!(can_copy_to_clipboard(Some("local://settings")));
+        assert!(!can_copy_to_clipboard(Some("https://evil.example")));
+        assert!(!can_copy_to_clipboard(None));
+
+        // OpenNewTab scheme gating
+        assert!(is_allowed_open_new_tab(Some("https://wren.example"), "https://owl.example/jobs"));
+        assert!(is_allowed_open_new_tab(Some("https://wren.example"), "http://owl.example/jobs"));
+        assert!(!is_allowed_open_new_tab(Some("https://wren.example"), "file:///C:/Windows/win.ini"));
+        assert!(!is_allowed_open_new_tab(Some("https://wren.example"), "javascript:alert(1)"));
+        assert!(!is_allowed_open_new_tab(Some("https://wren.example"), "local://settings"));
+        assert!(!is_allowed_open_new_tab(Some("https://wren.example"), "about:blank"));
+        assert!(is_allowed_open_new_tab(Some("local://welcome"), "local://mock"));
+        assert!(is_allowed_open_new_tab(Some("local://roster"), "https://owl.example"));
+        assert!(!is_allowed_open_new_tab(Some("local://roster"), "javascript:alert(1)"));
+        assert!(!is_allowed_open_new_tab(Some("local://roster"), "file:///etc/passwd"));
+
+        // Scraped data validation & bounds
+        let valid = sanitize_scraped_data(ScrapedData {
+            url: "https://wren.example/jobs/1".to_string(),
+            job_title: "A".repeat(200),
+            company: "B".repeat(150),
+        })
+        .expect("Valid http scraped data should pass");
+        assert_eq!(valid.job_title.chars().count(), 120);
+        assert_eq!(valid.company.chars().count(), 80);
+
+        assert!(sanitize_scraped_data(ScrapedData {
+            url: "javascript:alert(1)".to_string(),
+            job_title: "Nest Architect".to_string(),
+            company: "Wren Industries".to_string(),
+        })
+        .is_none());
     }
 }

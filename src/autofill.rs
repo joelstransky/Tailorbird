@@ -61,8 +61,6 @@ pub struct CandidateProfile {
 }
 
 /// Generates the self-contained JavaScript snippet to be evaluated in the target webview.
-/// Generates the self-contained JavaScript snippet to be evaluated in the target webview.
-/// Generates the self-contained JavaScript snippet to be evaluated in the target webview.
 pub fn generate_autofill_script(profile: &CandidateProfile) -> String {
     let profile_json = serde_json::to_string(profile).unwrap_or_else(|_| "{}".to_string());
 
@@ -1199,6 +1197,8 @@ pub fn generate_autofill_script(profile: &CandidateProfile) -> String {
         }}
     }}
 
+    window.__TAILORBIRD_UPDATE_TOAST__ = updateToast;
+
     const toast = document.createElement('div');
     toast.id = 'tailorbird-toast-notice';
 
@@ -1439,7 +1439,7 @@ pub fn generate_context_menu_script(
         function closeContextMenu() {{
             if (menu) {{
                 menu.style.display = 'none';
-                menu.innerHTML = '';
+                menu.textContent = '';
             }}
             activeTargetElement = null;
         }}
@@ -1537,21 +1537,32 @@ pub fn generate_context_menu_script(
                 profileItems.push({{ label: 'Salary Range', value: `${{profile.salaryMin}} - ${{profile.salaryMax}}` }});
             }}
 
-            menu.innerHTML = '';
+            menu.textContent = '';
 
             const profileHeader = document.createElement('div');
             profileHeader.className = 'tb-cm-header';
-            profileHeader.innerHTML = '<span>👤</span><span>Profile Fields</span>';
+            const profileIcon = document.createElement('span');
+            profileIcon.textContent = '👤';
+            const profileTitle = document.createElement('span');
+            profileTitle.textContent = 'Profile Fields';
+            profileHeader.appendChild(profileIcon);
+            profileHeader.appendChild(profileTitle);
             menu.appendChild(profileHeader);
 
             profileItems.forEach(item => {{
-                const hasVal = item.value !== undefined && item.value !== null && item.value.toString().trim().length > 0;
+                const valStr = item.value !== undefined && item.value !== null ? String(item.value) : '';
+                const hasVal = valStr.trim().length > 0;
                 const div = document.createElement('div');
                 div.className = 'tb-cm-item' + (hasVal ? '' : ' tb-cm-disabled');
-                div.innerHTML = `
-                    <span class="tb-cm-label">${{item.label}}</span>
-                    <span class="tb-cm-val" title="${{hasVal ? item.value : ''}}">${{hasVal ? item.value : '—'}}</span>
-                `;
+                const labelSpan = document.createElement('span');
+                labelSpan.className = 'tb-cm-label';
+                labelSpan.textContent = item.label;
+                const valSpan = document.createElement('span');
+                valSpan.className = 'tb-cm-val';
+                valSpan.title = hasVal ? valStr : '';
+                valSpan.textContent = hasVal ? valStr : '—';
+                div.appendChild(labelSpan);
+                div.appendChild(valSpan);
                 if (hasVal) {{
                     div.addEventListener('click', (ev) => {{
                         ev.stopPropagation();
@@ -1568,7 +1579,12 @@ pub fn generate_context_menu_script(
 
                 const sfHeader = document.createElement('div');
                 sfHeader.className = 'tb-cm-header';
-                sfHeader.innerHTML = '<span>📝</span><span>Special Fields</span>';
+                const sfIcon = document.createElement('span');
+                sfIcon.textContent = '📝';
+                const sfTitle = document.createElement('span');
+                sfTitle.textContent = 'Special Fields';
+                sfHeader.appendChild(sfIcon);
+                sfHeader.appendChild(sfTitle);
                 menu.appendChild(sfHeader);
 
                 specialFields.forEach((sf, idx) => {{
@@ -1578,10 +1594,15 @@ pub fn generate_context_menu_script(
 
                     const div = document.createElement('div');
                     div.className = 'tb-cm-item' + (hasVal ? '' : ' tb-cm-disabled');
-                    div.innerHTML = `
-                        <span class="tb-cm-label">${{labelText}}</span>
-                        <span class="tb-cm-val" title="${{hasVal ? contentText : ''}}">${{hasVal ? contentText : '—'}}</span>
-                    `;
+                    const labelSpan = document.createElement('span');
+                    labelSpan.className = 'tb-cm-label';
+                    labelSpan.textContent = labelText;
+                    const valSpan = document.createElement('span');
+                    valSpan.className = 'tb-cm-val';
+                    valSpan.title = hasVal ? contentText : '';
+                    valSpan.textContent = hasVal ? contentText : '—';
+                    div.appendChild(labelSpan);
+                    div.appendChild(valSpan);
                     if (hasVal) {{
                         div.addEventListener('click', (ev) => {{
                             ev.stopPropagation();
@@ -1688,14 +1709,74 @@ mod tests {
         assert!(script.contains("Canopy & Cobwebs Haberdashery"));
         assert!(script.contains("Great Oak Canopy, Whispering Pines"));
 
-        // Validate syntax with node if available
-        let tmp_path = std::env::temp_dir().join("test_autofill_syntax.js");
+        assert!(script.contains("window.__TAILORBIRD_UPDATE_TOAST__ = updateToast;"));
+
+        // Validate syntax with node if available using a unique temp file
+        let unique_suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_path = std::env::temp_dir().join(format!(
+            "test_autofill_syntax_{}_{}.js",
+            std::process::id(),
+            unique_suffix
+        ));
         if std::fs::write(&tmp_path, &script).is_ok() {
-            if let Ok(output) = std::process::Command::new("node").args(["--check", tmp_path.to_str().unwrap()]).output() {
+            let result = std::process::Command::new("node")
+                .args(["--check", tmp_path.to_str().unwrap()])
+                .output();
+            let _ = std::fs::remove_file(&tmp_path);
+            if let Ok(output) = result {
                 let stderr = String::from_utf8_lossy(&output.stderr);
                 assert!(output.status.success(), "Autofill JS syntax error: {}", stderr);
             }
+        }
+    }
+
+    #[test]
+    fn test_generate_context_menu_script_avoids_unsafe_inner_html() {
+        let profile = CandidateProfile {
+            full_name: "Robin <script>alert(\"xss\")</script> Featherstone".to_string(),
+            email: "robin@maplegrove.dev".to_string(),
+            ..Default::default()
+        };
+        let special_fields = vec![SpecialField {
+            id: "sf-1".to_string(),
+            label: "Bio <b>\"quoted\"</b>".to_string(),
+            content: "<img src=x onerror=alert(1)>".to_string(),
+        }];
+
+        let script = generate_context_menu_script(Some(&profile), &special_fields);
+        assert!(
+            !script.contains(".innerHTML"),
+            "Context menu script must not use .innerHTML for user-controlled data"
+        );
+        assert!(script.contains(".textContent"));
+        assert!(script.contains(".title"));
+
+        // Validate syntax with node if available using a unique temp file
+        let unique_suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_path = std::env::temp_dir().join(format!(
+            "test_context_menu_syntax_{}_{}.js",
+            std::process::id(),
+            unique_suffix
+        ));
+        if std::fs::write(&tmp_path, &script).is_ok() {
+            let result = std::process::Command::new("node")
+                .args(["--check", tmp_path.to_str().unwrap()])
+                .output();
             let _ = std::fs::remove_file(&tmp_path);
+            if let Ok(output) = result {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                assert!(
+                    output.status.success(),
+                    "Context menu JS syntax error: {}",
+                    stderr
+                );
+            }
         }
     }
 }

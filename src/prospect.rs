@@ -377,7 +377,6 @@ pub fn save_stored_data(data: &AppData) -> Result<(), String> {
 }
 
 /// Atomically loads, mutates, and saves `AppData` while holding the global persistence mutex.
-#[allow(dead_code)]
 pub fn update_stored_data<F, R>(f: F) -> Result<R, String>
 where
     F: FnOnce(&mut AppData) -> R,

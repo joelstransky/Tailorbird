@@ -357,14 +357,9 @@
     const btnNewTab = document.getElementById('btnNewTab');
     const omniLock = document.getElementById('omniLock');
 
+    /*__TAILORBIRD_COMMON_JS__*/
     let currentTabs = [];
     let currentActiveId = null;
-
-    function sendIpc(action, payload = {}) {
-      if (window.ipc && typeof window.ipc.postMessage === 'function') {
-        window.ipc.postMessage(JSON.stringify({ action, ...payload }));
-      }
-    }
 
     // Set and render all open tabs
     window.setTabs = function(tabs, activeId) {
@@ -490,29 +485,6 @@
       if (activeEl) {
         activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
       }
-    }
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, (m) => {
-        switch (m) {
-          case '&': return '&amp;';
-          case '<': return '&lt;';
-          case '>': return '&gt;';
-          case '"': return '&quot;';
-          case "'": return '&#039;';
-          default: return m;
-        }
-      });
-    }
-
-    function escapeAttr(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
     }
 
     window.setUrl = function(url) {

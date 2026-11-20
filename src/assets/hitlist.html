@@ -1191,31 +1191,12 @@
   </div>
 
   <script>
+    /*__TAILORBIRD_COMMON_JS__*/
     /*__INITIAL_DATA__*/
     // State
     let hitList = Array.isArray(window.__INITIAL_HITLIST_DATA__) ? window.__INITIAL_HITLIST_DATA__ : [];
     let currentFilter = 'all';
     let searchQuery = '';
-
-    function sendIpc(action, payload = {}) {
-      if (window.ipc && typeof window.ipc.postMessage === 'function') {
-        window.ipc.postMessage(JSON.stringify({ action, ...payload }));
-        return true;
-      }
-      return false;
-    }
-
-    function isSafeUrl(url) {
-      if (!url || typeof url !== 'string') return false;
-      const trimmed = url.trim();
-      if (trimmed.startsWith('local://')) return true;
-      try {
-        const parsed = new URL(trimmed);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-      } catch (_) {
-        return false;
-      }
-    }
 
     function openTab(url) {
       if (!isSafeUrl(url)) return;
@@ -1512,60 +1493,6 @@
           }, 1200);
         }
       }, 400);
-    }
-
-    function copyToClipboard(text, onSuccess, onError) {
-      if (!text) return;
-
-      // 1. Native IPC copy via Rust backend (immune to browser sandbox & focus restrictions)
-      sendIpc('COPY_TO_CLIPBOARD', { text });
-
-      let feedbackGiven = false;
-      const finish = () => {
-        if (!feedbackGiven) {
-          feedbackGiven = true;
-          if (onSuccess) onSuccess();
-        }
-      };
-
-      // 2. Also execute browser-side copy if available
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        navigator.clipboard.writeText(text)
-          .then(finish)
-          .catch(() => {
-            fallbackExecCopy(text, finish, onError);
-          });
-      } else {
-        fallbackExecCopy(text, finish, onError);
-      }
-
-      // Guarantee UI feedback even if browser clipboard API is unresponsive
-      setTimeout(finish, 40);
-    }
-
-    function fallbackExecCopy(text, onSuccess, onError) {
-      try {
-        const temp = document.createElement('textarea');
-        temp.value = text;
-        temp.style.position = 'fixed';
-        temp.style.left = '-9999px';
-        temp.style.top = '0';
-        temp.style.opacity = '0';
-        temp.setAttribute('readonly', '');
-        document.body.appendChild(temp);
-        temp.focus();
-        temp.select();
-        temp.setSelectionRange(0, text.length);
-        const ok = document.execCommand('copy');
-        document.body.removeChild(temp);
-        if (ok) {
-          if (onSuccess) onSuccess();
-        } else if (onError) {
-          onError();
-        }
-      } catch (err) {
-        if (onError) onError(err);
-      }
     }
 
     const copyFieldTimers = new WeakMap();
@@ -2017,31 +1944,9 @@
       document.documentElement.style.setProperty('--border-focus', color);
     };
 
-    const savedColor = (function() {
-      try { return localStorage.getItem('tailorbird_primary_color'); } catch (_) { return null; }
-    })();
+    const savedColor = safeGetStorage('tailorbird_primary_color');
     if (savedColor) {
       window.setPrimaryColor(savedColor);
-    }
-
-    function escapeHtml(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    }
-
-    function escapeAttr(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
     }
   </script>
 </body>

@@ -1599,7 +1599,7 @@
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" fill="none" style="border-radius: 6px; display: block;" aria-label="Tailorbird"><rect x="3" y="3" width="58" height="58" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-opacity="0.8"/><path d="M29 41v5.5M35 40.5V46" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round"/><path d="M17.5 41h14.5a12 12 0 0 0 12-12v-4.5a6 6 0 0 0-10.9-3.5L15.5 41" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="#818CF8" fill-opacity="0.15"/><path d="M44 24.5l4 .8-4 .8" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M24.5 41a9 9 0 0 0 5.8-15.9" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/><circle cx="38" cy="24.5" r="2.2" fill="#FFFFFF"/></svg>
             </span>
             <span class="about-title">Tailorbird</span>
-            <span class="about-badge">v0.2.2</span>
+            <span class="about-badge">v__APP_VERSION__</span>
             <a class="about-github-icon-btn" href="https://github.com/joelstransky/Tailorbird" data-external-url="https://github.com/joelstransky/Tailorbird" target="_blank" rel="noopener noreferrer" title="View Source on GitHub">
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
@@ -1625,7 +1625,7 @@
           </div>
           <div class="about-section">
             <div class="about-section-label">Build Info</div>
-            <div class="about-section-val">Desktop v0.2.2 · Build 2026.11</div>
+            <div class="about-section-val">Desktop v__APP_VERSION__ · Build 2026.11</div>
           </div>
         </div>
       </div>
@@ -2263,17 +2263,10 @@
   </div>
 
   <script>
+    /*__TAILORBIRD_COMMON_JS__*/
     // State Store
     let workHistory = [];
     let prospects = [];
-
-    function sendIpc(action, payload = {}) {
-      if (window.ipc && typeof window.ipc.postMessage === 'function') {
-        window.ipc.postMessage(JSON.stringify({ action, ...payload }));
-        return true;
-      }
-      return false;
-    }
 
     // --- Profile Tabs Switching ---
     let currentProfileTab = 'general';
@@ -3304,18 +3297,6 @@
       saveAllData();
     }
 
-    function isSafeUrl(url) {
-      if (!url || typeof url !== 'string') return false;
-      const trimmed = url.trim();
-      if (trimmed.startsWith('local://')) return true;
-      try {
-        const parsed = new URL(trimmed);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-      } catch (_) {
-        return false;
-      }
-    }
-
     function openProspectUrl(url) {
       if (isSafeUrl(url)) {
         sendIpc('NAVIGATE', { url: url.trim() });
@@ -3858,23 +3839,6 @@
       }
     });
 
-    function safeGetStorage(key) {
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          return window.localStorage.getItem(key);
-        }
-      } catch (_) {}
-      return null;
-    }
-
-    function safeSetStorage(key, val) {
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.setItem(key, val);
-        }
-      } catch (_) {}
-    }
-
     let currentPrimaryColor = (window.__INITIAL_PRIMARY_COLOR__) || safeGetStorage('tailorbird_primary_color') || '#818CF8';
 
     function applyPrimaryColor(hex, shouldBroadcast = false) {
@@ -4080,16 +4044,6 @@
       document.addEventListener('DOMContentLoaded', initResizer);
     } else {
       initResizer();
-    }
-
-    function escapeHtml(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
     }
   </script>
 </body>

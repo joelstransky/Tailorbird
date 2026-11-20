@@ -676,7 +676,7 @@
       <div class="card-title-row" style="display: flex; justify-content: space-between; align-items: center;">
         <div>
           <h2 class="card-title">Software Updates</h2>
-          <p class="card-desc">Installed version: <span style="font-family: var(--mono); color: var(--text-bright); font-weight: 600;">v0.2.2</span></p>
+          <p class="card-desc">Installed version: <span style="font-family: var(--mono); color: var(--text-bright); font-weight: 600;">v__APP_VERSION__</span></p>
         </div>
         <button class="btn-check-updates" id="btnCheckUpdates" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" id="updateSpinner">
@@ -693,6 +693,7 @@
   </div>
 
   <script>
+    /*__TAILORBIRD_COMMON_JS__*/
     const COLORS = [
       { name: 'Indigo', hex: '#818CF8' },
       { name: 'Royal Blue', hex: '#3B82F6' },
@@ -706,12 +707,18 @@
       { name: 'Fuchsia Pink', hex: '#EC4899' }
     ];
 
+    const MCP_BEARER_TOKEN = (typeof window.__MCP_BEARER_TOKEN__ === 'string') ? window.__MCP_BEARER_TOKEN__ : '';
+    const MCP_AUTH_HEADER = MCP_BEARER_TOKEN ? `Bearer ${MCP_BEARER_TOKEN}` : 'Bearer <session-token>';
+
     const MCP_SNIPPETS = {
       url: 'http://127.0.0.1:42427/mcp',
       http: JSON.stringify({
         mcpServers: {
           tailorbird: {
-            url: 'http://127.0.0.1:42427/mcp'
+            url: 'http://127.0.0.1:42427/mcp',
+            headers: {
+              Authorization: MCP_AUTH_HEADER
+            }
           }
         }
       }, null, 2),
@@ -721,6 +728,9 @@
           tailorbird: {
             type: 'remote',
             url: 'http://127.0.0.1:42427/mcp',
+            headers: {
+              Authorization: MCP_AUTH_HEADER
+            },
             enabled: true,
             oauth: false
           }
@@ -733,7 +743,9 @@
             args: [
               '-y',
               'mcp-remote',
-              'http://127.0.0.1:42427/mcp'
+              'http://127.0.0.1:42427/mcp',
+              '--header',
+              `Authorization: ${MCP_AUTH_HEADER}`
             ]
           }
         }
@@ -743,12 +755,7 @@
     const copyMcpTimers = new WeakMap();
     function copyMcpSnippet(key, btnEl) {
       const text = MCP_SNIPPETS[key] || MCP_SNIPPETS.url;
-      sendIpc('COPY_TO_CLIPBOARD', { text: text });
-      try {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(text).catch(() => {});
-        }
-      } catch (_) {}
+      copyToClipboard(text);
 
       if (btnEl) {
         const span = btnEl.querySelector('span');
@@ -788,37 +795,7 @@
       }
     };
 
-    function safeGetStorage(key) {
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          return window.localStorage.getItem(key);
-        }
-      } catch (_) {}
-      return null;
-    }
-
-    function safeSetStorage(key, val) {
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.setItem(key, val);
-        }
-      } catch (_) {}
-      return null;
-    }
-
     let currentAccent = (window.__INITIAL_ACCENT_COLOR__) || safeGetStorage('tailorbird_primary_color') || '#818CF8';
-
-    function sendIpc(action, payload) {
-      try {
-        if (window.ipc && typeof window.ipc.postMessage === 'function') {
-          window.ipc.postMessage(JSON.stringify(Object.assign({ action: action }, payload || {})));
-          return true;
-        }
-      } catch (err) {
-        console.error('IPC send error:', err);
-      }
-      return false;
-    }
 
     function updatePreview(hex) {
       document.documentElement.style.setProperty('--accent', hex);
@@ -890,7 +867,7 @@
         }
         const data = await res.json();
         const latestTag = (data.tag_name || '').trim();
-        const currentVersion = 'v0.2.2';
+        const currentVersion = 'v__APP_VERSION__';
         const releaseUrl = typeof data.html_url === 'string' && data.html_url.startsWith('https://github.com/joelstransky/Tailorbird/')
           ? data.html_url
           : 'https://github.com/joelstransky/Tailorbird/releases';
@@ -966,6 +943,13 @@
           }
         });
       });
+
+      const codeHttp = document.getElementById('mcpCodeHttp');
+      if (codeHttp) codeHttp.textContent = MCP_SNIPPETS.http;
+      const codeOpencode = document.getElementById('mcpCodeOpencode');
+      if (codeOpencode) codeOpencode.textContent = MCP_SNIPPETS.opencode;
+      const codeStdio = document.getElementById('mcpCodeStdio');
+      if (codeStdio) codeStdio.textContent = MCP_SNIPPETS.stdio;
 
       document.querySelectorAll('.btn-copy-mcp[data-mcp-key]').forEach(btn => {
         btn.addEventListener('click', () => {

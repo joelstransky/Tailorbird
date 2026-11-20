@@ -8,3 +8,6 @@ clipboard*
 image.png
 /dist
 IDEA.md
+.DS_Store
+Thumbs.db
+.env

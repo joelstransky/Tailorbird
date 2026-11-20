@@ -153,6 +153,11 @@
       background: rgba(255, 255, 255, 0.04);
     }
 
+    .color-card:focus-visible {
+      outline: 2px solid var(--card-accent, #818CF8);
+      outline-offset: 2px;
+    }
+
     .color-card.active {
       border-color: var(--card-accent, #818CF8);
       background: rgba(255, 255, 255, 0.07);
@@ -447,7 +452,7 @@
     <!-- Page Header -->
     <div class="settings-header">
       <div class="settings-header-icon" style="color: var(--accent); border-color: rgba(56, 189, 248, 0.3);">
-        <img src="data:image/png;base64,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" width="24" height="24" style="border-radius: 5px; display: block;" alt="Tailorbird">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24" fill="none" style="border-radius: 5px; display: block;" aria-label="Tailorbird"><rect x="3" y="3" width="58" height="58" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-opacity="0.8"/><path d="M29 41v5.5M35 40.5V46" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round"/><path d="M17.5 41h14.5a12 12 0 0 0 12-12v-4.5a6 6 0 0 0-10.9-3.5L15.5 41" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="#818CF8" fill-opacity="0.15"/><path d="M44 24.5l4 .8-4 .8" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M24.5 41a9 9 0 0 0 5.8-15.9" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/><circle cx="38" cy="24.5" r="2.2" fill="#FFFFFF"/></svg>
       </div>
       <div>
         <h1 class="settings-header-title">Settings</h1>
@@ -467,7 +472,7 @@
       <!-- 10 High-Contrast Colors Grid -->
       <div class="colors-grid" id="colorsGrid">
         <!-- Indigo -->
-        <div class="color-card active" data-hex="#818CF8" data-name="Indigo" style="--card-accent: #818CF8;">
+        <div class="color-card active" role="button" tabindex="0" aria-pressed="true" data-hex="#818CF8" data-name="Indigo" style="--card-accent: #818CF8;">
           <div class="swatch-circle" style="background-color: #818CF8;">
             <span class="swatch-check">✓</span>
           </div>
@@ -475,7 +480,7 @@
           <span class="color-hex">#818CF8</span>
         </div>
         <!-- Royal Blue -->
-        <div class="color-card" data-hex="#3B82F6" data-name="Royal Blue" style="--card-accent: #3B82F6;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#3B82F6" data-name="Royal Blue" style="--card-accent: #3B82F6;">
           <div class="swatch-circle" style="background-color: #3B82F6;">
             <span class="swatch-check">✓</span>
           </div>
@@ -483,7 +488,7 @@
           <span class="color-hex">#3B82F6</span>
         </div>
         <!-- Sky Cyan -->
-        <div class="color-card" data-hex="#0EA5E9" data-name="Sky Cyan" style="--card-accent: #0EA5E9;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#0EA5E9" data-name="Sky Cyan" style="--card-accent: #0EA5E9;">
           <div class="swatch-circle" style="background-color: #0EA5E9;">
             <span class="swatch-check">✓</span>
           </div>
@@ -491,7 +496,7 @@
           <span class="color-hex">#0EA5E9</span>
         </div>
         <!-- Teal -->
-        <div class="color-card" data-hex="#14B8A6" data-name="Teal" style="--card-accent: #14B8A6;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#14B8A6" data-name="Teal" style="--card-accent: #14B8A6;">
           <div class="swatch-circle" style="background-color: #14B8A6;">
             <span class="swatch-check">✓</span>
           </div>
@@ -499,7 +504,7 @@
           <span class="color-hex">#14B8A6</span>
         </div>
         <!-- Emerald -->
-        <div class="color-card" data-hex="#10B981" data-name="Emerald" style="--card-accent: #10B981;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#10B981" data-name="Emerald" style="--card-accent: #10B981;">
           <div class="swatch-circle" style="background-color: #10B981;">
             <span class="swatch-check">✓</span>
           </div>
@@ -507,7 +512,7 @@
           <span class="color-hex">#10B981</span>
         </div>
         <!-- Amber Gold -->
-        <div class="color-card" data-hex="#F59E0B" data-name="Amber Gold" style="--card-accent: #F59E0B;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#F59E0B" data-name="Amber Gold" style="--card-accent: #F59E0B;">
           <div class="swatch-circle" style="background-color: #F59E0B;">
             <span class="swatch-check">✓</span>
           </div>
@@ -515,7 +520,7 @@
           <span class="color-hex">#F59E0B</span>
         </div>
         <!-- Coral Tangerine -->
-        <div class="color-card" data-hex="#F97316" data-name="Coral Tangerine" style="--card-accent: #F97316;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#F97316" data-name="Coral Tangerine" style="--card-accent: #F97316;">
           <div class="swatch-circle" style="background-color: #F97316;">
             <span class="swatch-check">✓</span>
           </div>
@@ -523,7 +528,7 @@
           <span class="color-hex">#F97316</span>
         </div>
         <!-- Rose Crimson -->
-        <div class="color-card" data-hex="#F43F5E" data-name="Rose Crimson" style="--card-accent: #F43F5E;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#F43F5E" data-name="Rose Crimson" style="--card-accent: #F43F5E;">
           <div class="swatch-circle" style="background-color: #F43F5E;">
             <span class="swatch-check">✓</span>
           </div>
@@ -531,7 +536,7 @@
           <span class="color-hex">#F43F5E</span>
         </div>
         <!-- Violet Purple -->
-        <div class="color-card" data-hex="#A855F7" data-name="Violet Purple" style="--card-accent: #A855F7;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#A855F7" data-name="Violet Purple" style="--card-accent: #A855F7;">
           <div class="swatch-circle" style="background-color: #A855F7;">
             <span class="swatch-check">✓</span>
           </div>
@@ -539,7 +544,7 @@
           <span class="color-hex">#A855F7</span>
         </div>
         <!-- Fuchsia Pink -->
-        <div class="color-card" data-hex="#EC4899" data-name="Fuchsia Pink" style="--card-accent: #EC4899;">
+        <div class="color-card" role="button" tabindex="0" aria-pressed="false" data-hex="#EC4899" data-name="Fuchsia Pink" style="--card-accent: #EC4899;">
           <div class="swatch-circle" style="background-color: #EC4899;">
             <span class="swatch-check">✓</span>
           </div>
@@ -572,7 +577,7 @@
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span class="mcp-endpoint-pill">http://127.0.0.1:42427/mcp</span>
-          <button class="btn-copy-mcp" type="button" onclick="copyMcpSnippet('url', this)" title="Copy raw MCP endpoint URL">
+          <button class="btn-copy-mcp" type="button" data-mcp-key="url" title="Copy raw MCP endpoint URL">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -590,7 +595,7 @@
               <div class="mcp-group-title">Antigravity, Cursor, Windsurf, VS Code &amp; Zed</div>
               <div class="mcp-group-subtitle">Clients with native HTTP / URL support in <code>mcpServers</code></div>
             </div>
-            <button class="btn-copy-mcp" type="button" onclick="copyMcpSnippet('http', this)">
+            <button class="btn-copy-mcp" type="button" data-mcp-key="http">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -614,7 +619,7 @@
               <div class="mcp-group-title">OpenCode CLI</div>
               <div class="mcp-group-subtitle">Add to <code>~/.config/opencode/opencode.json</code> or project <code>opencode.json</code></div>
             </div>
-            <button class="btn-copy-mcp" type="button" onclick="copyMcpSnippet('opencode', this)">
+            <button class="btn-copy-mcp" type="button" data-mcp-key="opencode">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -642,7 +647,7 @@
               <div class="mcp-group-title">Claude Desktop &amp; Stdio-Only Clients</div>
               <div class="mcp-group-subtitle">Bridges via <code>mcp-remote</code> in <code>claude_desktop_config.json</code></div>
             </div>
-            <button class="btn-copy-mcp" type="button" onclick="copyMcpSnippet('stdio', this)">
+            <button class="btn-copy-mcp" type="button" data-mcp-key="stdio">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -673,7 +678,7 @@
           <h2 class="card-title">Software Updates</h2>
           <p class="card-desc">Installed version: <span style="font-family: var(--mono); color: var(--text-bright); font-weight: 600;">v0.2.2</span></p>
         </div>
-        <button class="btn-check-updates" id="btnCheckUpdates" type="button" onclick="checkForUpdates()">
+        <button class="btn-check-updates" id="btnCheckUpdates" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" id="updateSpinner">
             <polyline points="23 4 23 10 17 10"></polyline>
             <polyline points="1 20 1 14 7 14"></polyline>
@@ -735,6 +740,7 @@
       }, null, 2)
     };
 
+    const copyMcpTimers = new WeakMap();
     function copyMcpSnippet(key, btnEl) {
       const text = MCP_SNIPPETS[key] || MCP_SNIPPETS.url;
       sendIpc('COPY_TO_CLIPBOARD', { text: text });
@@ -746,13 +752,20 @@
 
       if (btnEl) {
         const span = btnEl.querySelector('span');
-        const originalLabel = span ? span.textContent : 'Copy';
+        if (span && !btnEl.dataset.originalLabel) {
+          btnEl.dataset.originalLabel = span.textContent;
+        }
+        const prevTimer = copyMcpTimers.get(btnEl);
+        if (prevTimer) clearTimeout(prevTimer);
+
         btnEl.classList.add('copied');
         if (span) span.textContent = '✓ Copied';
-        setTimeout(() => {
+        const timerId = setTimeout(() => {
           btnEl.classList.remove('copied');
-          if (span) span.textContent = originalLabel;
+          if (span) span.textContent = btnEl.dataset.originalLabel || 'Copy';
+          copyMcpTimers.delete(btnEl);
         }, 1500);
+        copyMcpTimers.set(btnEl, timerId);
       }
     }
     window.copyMcpSnippet = copyMcpSnippet;
@@ -827,11 +840,9 @@
       const cards = document.querySelectorAll('.color-card');
       cards.forEach(card => {
         const cardHex = card.getAttribute('data-hex');
-        if (cardHex && cardHex.toLowerCase() === hex.toLowerCase()) {
-          card.classList.add('active');
-        } else {
-          card.classList.remove('active');
-        }
+        const isActive = Boolean(cardHex && cardHex.toLowerCase() === hex.toLowerCase());
+        card.classList.toggle('active', isActive);
+        card.setAttribute('aria-pressed', isActive ? 'true' : 'false');
       });
 
       updatePreview(hex);
@@ -839,6 +850,24 @@
       if (shouldBroadcast) {
         sendIpc('SET_PRIMARY_COLOR', { color: hex });
       }
+    }
+
+    function parseSemver(tag) {
+      const clean = String(tag || '').trim().replace(/^v/i, '').split('-')[0];
+      const parts = clean.split('.').map(n => parseInt(n, 10));
+      if (parts.length === 0 || parts.some(n => Number.isNaN(n))) return null;
+      while (parts.length < 3) parts.push(0);
+      return parts.slice(0, 3);
+    }
+
+    function compareSemver(a, b) {
+      const pa = parseSemver(a);
+      const pb = parseSemver(b);
+      if (!pa || !pb) return 0;
+      for (let i = 0; i < 3; i++) {
+        if (pa[i] !== pb[i]) return pa[i] - pb[i];
+      }
+      return 0;
     }
 
     async function checkForUpdates() {
@@ -857,34 +886,67 @@
           headers: { 'Accept': 'application/vnd.github.v3+json' }
         });
         if (!res.ok) {
-          throw new Error('No published releases found yet.');
+          throw new Error(`HTTP ${res.status}`);
         }
         const data = await res.json();
         const latestTag = (data.tag_name || '').trim();
         const currentVersion = 'v0.2.2';
+        const releaseUrl = typeof data.html_url === 'string' && data.html_url.startsWith('https://github.com/joelstransky/Tailorbird/')
+          ? data.html_url
+          : 'https://github.com/joelstransky/Tailorbird/releases';
 
         box.style.display = 'block';
-        if (latestTag && latestTag !== currentVersion) {
+        box.textContent = '';
+
+        if (latestTag && compareSemver(latestTag, currentVersion) > 0) {
           box.style.background = 'rgba(56, 189, 248, 0.12)';
           box.style.border = '1px solid rgba(56, 189, 248, 0.3)';
           box.style.color = '#E2E8F0';
-          box.innerHTML = `
-            <div style="font-weight: 600; color: #38BDF8; margin-bottom: 4px;">Update Available: ${latestTag}</div>
-            <p style="color: #94A3B8; margin-bottom: 8px;">A newer version of Tailorbird is available on GitHub.</p>
-            <a href="${data.html_url}" target="_blank" rel="noopener" style="display: inline-block; padding: 6px 14px; background: var(--accent); color: #0B0D13; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 11px;">View & Download ${latestTag}</a>
-          `;
+
+          const heading = document.createElement('div');
+          heading.style.fontWeight = '600';
+          heading.style.color = '#38BDF8';
+          heading.style.marginBottom = '4px';
+          heading.textContent = `Update Available: ${latestTag}`;
+
+          const desc = document.createElement('p');
+          desc.style.color = '#94A3B8';
+          desc.style.marginBottom = '8px';
+          desc.textContent = 'A newer version of Tailorbird is available on GitHub.';
+
+          const link = document.createElement('a');
+          link.href = releaseUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.style.display = 'inline-block';
+          link.style.padding = '6px 14px';
+          link.style.background = 'var(--accent)';
+          link.style.color = '#0B0D13';
+          link.style.borderRadius = '6px';
+          link.style.textDecoration = 'none';
+          link.style.fontWeight = '600';
+          link.style.fontSize = '11px';
+          link.textContent = `View & Download ${latestTag}`;
+
+          box.appendChild(heading);
+          box.appendChild(desc);
+          box.appendChild(link);
         } else {
           box.style.background = 'rgba(16, 185, 129, 0.12)';
           box.style.border = '1px solid rgba(16, 185, 129, 0.3)';
           box.style.color = '#10B981';
-          box.innerHTML = `<strong>Tailorbird is up to date!</strong> (v0.2.2 is currently the latest version)`;
+
+          const strong = document.createElement('strong');
+          strong.textContent = 'Tailorbird is up to date!';
+          box.appendChild(strong);
+          box.appendChild(document.createTextNode(` (${currentVersion} is currently the latest version)`));
         }
       } catch (err) {
         box.style.display = 'block';
-        box.style.background = 'rgba(255, 255, 255, 0.04)';
-        box.style.border = '1px solid var(--border)';
-        box.style.color = 'var(--text-muted)';
-        box.innerHTML = `Tailorbird v0.2.2 is currently the latest version.`;
+        box.style.background = 'rgba(245, 158, 11, 0.1)';
+        box.style.border = '1px solid rgba(245, 158, 11, 0.3)';
+        box.style.color = '#FBBF24';
+        box.textContent = 'Unable to check for updates right now. Please verify your internet connection or check GitHub releases manually.';
       } finally {
         btn.disabled = false;
         text.textContent = 'Check for Updates';
@@ -896,8 +958,25 @@
       const cards = document.querySelectorAll('.color-card');
       cards.forEach(card => {
         const hex = card.getAttribute('data-hex');
-        card.onclick = () => applyAccent(hex, true);
+        card.addEventListener('click', () => applyAccent(hex, true));
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            applyAccent(hex, true);
+          }
+        });
       });
+
+      document.querySelectorAll('.btn-copy-mcp[data-mcp-key]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          copyMcpSnippet(btn.dataset.mcpKey, btn);
+        });
+      });
+
+      const btnCheckUpdates = document.getElementById('btnCheckUpdates');
+      if (btnCheckUpdates) {
+        btnCheckUpdates.addEventListener('click', checkForUpdates);
+      }
 
       applyAccent(currentAccent, false);
 

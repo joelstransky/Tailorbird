@@ -988,6 +988,12 @@
       gap: 10px;
       border-radius: 0 0 10px 10px;
     }
+
+    .card-scene:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 3px;
+      border-radius: 10px;
+    }
   </style>
 </head>
 <body>
@@ -1074,7 +1080,7 @@
         <button class="modal-close" id="btnCloseModal" type="button">&times;</button>
       </div>
 
-      <form id="targetForm" onsubmit="event.preventDefault(); saveTargetForm();">
+      <form id="targetForm">
         <div class="modal-body">
           <input type="hidden" id="editTargetId" value="">
 
@@ -1083,7 +1089,7 @@
           <div class="form-row">
             <div class="form-col" style="flex: 2;">
               <label for="modalCompany">Company Name *</label>
-              <input type="text" class="form-input" id="modalCompany" placeholder="e.g. Vercel, Stripe, Linear" required>
+              <input type="text" class="form-input" id="modalCompany" placeholder="e.g. Wren Industries, Owl Analytics, Peckwell Labs" required>
             </div>
             <div class="form-col">
               <label for="modalIndustry">Industry / Focus</label>
@@ -1099,8 +1105,8 @@
               <label>Outreach Stage</label>
               <input type="hidden" id="modalStatus" value="Targeted">
               <div class="stage-toggle-group" style="height: 36px; align-items: center; padding: 2px 4px; background: #131720;">
-                <button type="button" class="stage-pill active" id="modalPillTargeted" onclick="setModalStage('Targeted')" style="flex: 1; padding: 5px 12px; font-size: 11.5px;">Targeted</button>
-                <button type="button" class="stage-pill" id="modalPillContacted" onclick="setModalStage('Contacted')" style="flex: 1; padding: 5px 12px; font-size: 11.5px;">Contacted</button>
+                <button type="button" class="stage-pill active" id="modalPillTargeted" data-modal-stage="Targeted" style="flex: 1; padding: 5px 12px; font-size: 11.5px;">Targeted</button>
+                <button type="button" class="stage-pill" id="modalPillContacted" data-modal-stage="Contacted" style="flex: 1; padding: 5px 12px; font-size: 11.5px;">Contacted</button>
               </div>
             </div>
           </div>
@@ -1110,7 +1116,7 @@
           <div class="form-row">
             <div class="form-col">
               <label for="modalContactName">Contact Name</label>
-              <input type="text" class="form-input" id="modalContactName" placeholder="e.g. Sarah Chen">
+              <input type="text" class="form-input" id="modalContactName" placeholder="e.g. Finley Sparrow">
             </div>
             <div class="form-col">
               <label for="modalContactTitle">Role / Title</label>
@@ -1199,9 +1205,21 @@
       return false;
     }
 
+    function isSafeUrl(url) {
+      if (!url || typeof url !== 'string') return false;
+      const trimmed = url.trim();
+      if (trimmed.startsWith('local://')) return true;
+      try {
+        const parsed = new URL(trimmed);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch (_) {
+        return false;
+      }
+    }
+
     function openTab(url) {
-      if (!url) return;
-      sendIpc('OPEN_NEW_TAB', { url });
+      if (!isSafeUrl(url)) return;
+      sendIpc('OPEN_NEW_TAB', { url: url.trim() });
     }
 
     // Modal elements
@@ -1307,6 +1325,13 @@
     document.getElementById('btnOpenAddModal').addEventListener('click', openAddModal);
     document.getElementById('btnCloseModal').addEventListener('click', closeModal);
     document.getElementById('btnCancelModal').addEventListener('click', closeModal);
+    document.getElementById('targetForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveTargetForm();
+    });
+    document.querySelectorAll('[data-modal-stage]').forEach(btn => {
+      btn.addEventListener('click', () => setModalStage(btn.dataset.modalStage));
+    });
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeModal();
     });
@@ -1543,6 +1568,7 @@
       }
     }
 
+    const copyFieldTimers = new WeakMap();
     function copyField(id, field, btn) {
       // 1. Retrieve live value directly from the card DOM textarea if available
       const cardEl = document.getElementById(`card-${id}`);
@@ -1566,33 +1592,49 @@
         }
       }
 
+      if (!btn) return;
+      if (!btn.dataset.originalHtml) {
+        btn.dataset.originalHtml = btn.innerHTML;
+      }
+      if (!btn.dataset.originalTitle) {
+        btn.dataset.originalTitle = btn.title || '';
+      }
+
+      const clearBtnTimer = () => {
+        const prev = copyFieldTimers.get(btn);
+        if (prev) {
+          clearTimeout(prev);
+          copyFieldTimers.delete(btn);
+        }
+      };
+
       // 3. Visual indicator if field is genuinely empty
       if (!text || !text.trim()) {
-        if (btn) {
-          const originalTitle = btn.title;
-          btn.title = 'Field is empty';
-          btn.style.borderColor = '#f85149';
-          setTimeout(() => {
-            btn.title = originalTitle;
-            btn.style.borderColor = '';
-          }, 1200);
-        }
+        clearBtnTimer();
+        btn.title = 'Field is empty';
+        btn.style.borderColor = '#f85149';
+        const timerId = setTimeout(() => {
+          btn.title = btn.dataset.originalTitle;
+          btn.style.borderColor = '';
+          copyFieldTimers.delete(btn);
+        }, 1200);
+        copyFieldTimers.set(btn, timerId);
         return;
       }
 
-      if (!btn) return;
-      const originalHtml = btn.innerHTML;
-      const originalTitle = btn.title;
-
       copyToClipboard(text, () => {
+        clearBtnTimer();
+        btn.style.borderColor = '';
         btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
         btn.classList.add('copied');
         btn.title = 'Copied!';
-        setTimeout(() => {
-          btn.innerHTML = originalHtml;
+        const timerId = setTimeout(() => {
+          btn.innerHTML = btn.dataset.originalHtml;
           btn.classList.remove('copied');
-          btn.title = originalTitle;
+          btn.title = btn.dataset.originalTitle;
+          copyFieldTimers.delete(btn);
         }, 1500);
+        copyFieldTimers.set(btn, timerId);
       });
     }
 
@@ -1683,7 +1725,7 @@
                 ? 'Target companies and specific engineering leaders to build relationships, align your background to their tech stack, and craft bespoke outreach notes.' 
                 : 'Try adjusting your search keywords or filter status.'}
             </div>
-            ${hitList.length === 0 ? '<button class="btn btn-primary" onclick="openAddModal()">Add Your First Target Company</button>' : ''}
+            ${hitList.length === 0 ? '<button class="btn btn-primary" type="button" data-action="open-add-modal">Add Your First Target Company</button>' : ''}
           </div>
         `;
         return;
@@ -1691,14 +1733,22 @@
 
       filtered.forEach(target => {
         const c = target.contact || {};
-        const companyInitial = (target.companyName || 'C')[0].toUpperCase();
-        const contactInitials = getInitials(c.name || target.companyName);
+        const safeId = escapeAttr(target.id);
+        const companyInitial = escapeHtml((target.companyName || 'C')[0].toUpperCase());
         const isContacted = target.status === 'Contacted';
+        const safeWebsite = isSafeUrl(target.websiteUrl) ? target.websiteUrl.trim() : '';
+        const safeLinkedin = isSafeUrl(c.linkedinUrl) ? c.linkedinUrl.trim() : '';
+        const safeGithub = isSafeUrl(c.githubUrl) ? c.githubUrl.trim() : '';
+        const safeTwitter = isSafeUrl(c.twitterUrl) ? c.twitterUrl.trim() : '';
+        const safeEmail = (c.email && !/[\r\n]/.test(c.email)) ? c.email.trim() : '';
 
         const card = document.createElement('div');
         card.className = 'card-scene';
         card.id = `card-${target.id}`;
-        card.onclick = function(e) { handleCardClick(target.id, e); };
+        card.dataset.cardId = target.id;
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('aria-label', `Flip card for ${target.companyName || 'target'}`);
 
         card.innerHTML = `
           <div class="card-flipper">
@@ -1712,15 +1762,15 @@
                     <div class="biz-company-name" title="${escapeAttr(target.companyName)}">${escapeHtml(target.companyName)}</div>
                     <div class="biz-company-sub">
                       ${target.industry ? `<span>${escapeHtml(target.industry)}</span>` : ''}
-                      ${target.websiteUrl ? `<span>•</span> <a href="#" onclick="openTab('${escapeAttr(target.websiteUrl)}'); return false;" style="color:var(--accent-blue); text-decoration:none;">Website</a>` : ''}
+                      ${safeWebsite ? `<span>•</span> <a href="#" data-open-url="${escapeAttr(safeWebsite)}" style="color:var(--accent-blue); text-decoration:none;">Website</a>` : ''}
                     </div>
                   </div>
                 </div>
 
                 <!-- Staging Pill Toggle -->
-                <div class="stage-toggle-group" onclick="event.stopPropagation()">
-                  <button type="button" class="stage-pill ${!isContacted ? 'active' : ''}" onclick="setCardStage('${target.id}', 'Targeted', event)" title="Mark as Targeted">Targeted</button>
-                  <button type="button" class="stage-pill ${isContacted ? 'active contacted' : ''}" onclick="setCardStage('${target.id}', 'Contacted', event)" title="Mark as Contacted">Contacted</button>
+                <div class="stage-toggle-group">
+                  <button type="button" class="stage-pill ${!isContacted ? 'active' : ''}" data-action="set-stage" data-id="${safeId}" data-stage="Targeted" title="Mark as Targeted">Targeted</button>
+                  <button type="button" class="stage-pill ${isContacted ? 'active contacted' : ''}" data-action="set-stage" data-id="${safeId}" data-stage="Contacted" title="Mark as Contacted">Contacted</button>
                 </div>
               </div>
 
@@ -1729,26 +1779,26 @@
                 <div class="biz-contact-name">${c.name ? escapeHtml(c.name) : '<span style="color:#64748b; font-weight:normal; font-style:italic;">No contact identified</span>'}</div>
                 <div class="biz-contact-title">${c.title ? escapeHtml(c.title) : 'Target Role'}</div>
                 <div class="biz-links-row">
-                  ${c.linkedinUrl ? `<a class="biz-link-item" href="#" onclick="openTab('${escapeAttr(c.linkedinUrl)}'); return false;">in LinkedIn</a>` : ''}
-                  ${c.githubUrl ? `<a class="biz-link-item" href="#" onclick="openTab('${escapeAttr(c.githubUrl)}'); return false;">gh GitHub</a>` : ''}
-                  ${c.twitterUrl ? `<a class="biz-link-item" href="#" onclick="openTab('${escapeAttr(c.twitterUrl)}'); return false;">𝕏 Twitter</a>` : ''}
-                  ${c.email ? `<a class="biz-link-item" href="mailto:${escapeAttr(c.email)}">@ Email</a>` : ''}
-                  ${!c.linkedinUrl && !c.githubUrl && !c.twitterUrl && !c.email ? '<span style="font-size:10.5px; color:#64748b;">No contact links saved</span>' : ''}
+                  ${safeLinkedin ? `<a class="biz-link-item" href="#" data-open-url="${escapeAttr(safeLinkedin)}">in LinkedIn</a>` : ''}
+                  ${safeGithub ? `<a class="biz-link-item" href="#" data-open-url="${escapeAttr(safeGithub)}">gh GitHub</a>` : ''}
+                  ${safeTwitter ? `<a class="biz-link-item" href="#" data-open-url="${escapeAttr(safeTwitter)}">𝕏 Twitter</a>` : ''}
+                  ${safeEmail ? `<a class="biz-link-item" href="mailto:${escapeAttr(safeEmail)}">@ Email</a>` : ''}
+                  ${!safeLinkedin && !safeGithub && !safeTwitter && !safeEmail ? '<span style="font-size:10.5px; color:#64748b;">No contact links saved</span>' : ''}
                 </div>
               </div>
 
               <!-- Footer -->
               <div class="biz-footer">
-                <span>${target.lastContacted ? `Contacted ${target.lastContacted}` : `Added ${target.dateAdded || 'recently'}`}</span>
+                <span>${target.lastContacted ? `Contacted ${escapeHtml(target.lastContacted)}` : `Added ${escapeHtml(target.dateAdded || 'recently')}`}</span>
                 <div class="biz-actions">
-                  <button class="biz-flip-btn" type="button" onclick="flipCard('${target.id}', event)" title="Flip card">
+                  <button class="biz-flip-btn" type="button" data-action="flip-card" data-id="${safeId}" title="Flip card">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                     <span>Flip</span>
                   </button>
-                  <button class="btn btn-secondary btn-sm" onclick="openEditModal('${target.id}'); event.stopPropagation();" type="button" title="Edit target">
+                  <button class="btn btn-secondary btn-sm" data-action="edit-card" data-id="${safeId}" type="button" title="Edit target">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
                   </button>
-                  <button class="btn btn-danger btn-sm" onclick="deleteTarget('${target.id}'); event.stopPropagation();" type="button" title="Delete target">
+                  <button class="btn btn-danger btn-sm" data-action="delete-card" data-id="${safeId}" type="button" title="Delete target">
                     <svg style="pointer-events: none;" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
                   </button>
                 </div>
@@ -1763,7 +1813,7 @@
                   <span>Outreach & Notes</span>
                 </div>
                 <div class="back-header-actions">
-                  <button class="biz-flip-btn" type="button" onclick="flipCard('${target.id}', event)" title="Flip card to front">
+                  <button class="biz-flip-btn" type="button" data-action="flip-card" data-id="${safeId}" title="Flip card to front">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                     <span>Flip</span>
                   </button>
@@ -1774,11 +1824,11 @@
               <div class="back-field-wrap">
                 <div class="back-field-label-row">
                   <span>Outreach Message</span>
-                  <span id="msg-status-${target.id}" class="field-save-status">Saved</span>
+                  <span id="msg-status-${safeId}" class="field-save-status">Saved</span>
                 </div>
                 <div class="textarea-corner-wrap">
-                  <textarea class="back-msg-input" placeholder="Draft your customized value alignment and outreach note..." oninput="handleMsgInput('${target.id}', this.value, 'msg-status-${target.id}')" onclick="event.stopPropagation()">${escapeHtml(target.draftMessage || target.valueAngle || '')}</textarea>
-                  <button class="corner-copy-btn" onclick="copyField('${target.id}', 'message', this); event.stopPropagation();" type="button" title="Copy outreach message">
+                  <textarea class="back-msg-input" data-field="message" data-id="${safeId}" data-status-id="msg-status-${safeId}" placeholder="Draft your customized value alignment and outreach note...">${escapeHtml(target.draftMessage || target.valueAngle || '')}</textarea>
+                  <button class="corner-copy-btn" data-action="copy-field" data-id="${safeId}" data-field="message" type="button" title="Copy outreach message">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                   </button>
                 </div>
@@ -1788,11 +1838,11 @@
               <div class="back-field-wrap">
                 <div class="back-field-label-row">
                   <span>Roster Notes</span>
-                  <span id="note-status-${target.id}" class="field-save-status">Saved</span>
+                  <span id="note-status-${safeId}" class="field-save-status">Saved</span>
                 </div>
                 <div class="textarea-corner-wrap">
-                  <textarea class="back-notes-input" placeholder="Quick notes, mutual contacts, follow-up timeline..." oninput="handleNoteInput('${target.id}', this.value, 'note-status-${target.id}')" onclick="event.stopPropagation()">${escapeHtml(target.notes || '')}</textarea>
-                  <button class="corner-copy-btn" onclick="copyField('${target.id}', 'notes', this); event.stopPropagation();" type="button" title="Copy notes">
+                  <textarea class="back-notes-input" data-field="notes" data-id="${safeId}" data-status-id="note-status-${safeId}" placeholder="Quick notes, mutual contacts, follow-up timeline...">${escapeHtml(target.notes || '')}</textarea>
+                  <button class="corner-copy-btn" data-action="copy-field" data-id="${safeId}" data-field="notes" type="button" title="Copy notes">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                   </button>
                 </div>
@@ -1803,23 +1853,69 @@
 
         grid.appendChild(card);
       });
-      grid.querySelectorAll('.back-msg-input, .back-notes-input').forEach(attachTextareaScrollFix);
     }
 
-    // Bulletproof Mac WebKit scrolling fix for textareas on 3D rotated card back
-    function attachTextareaScrollFix(el) {
-      if (!el || el.__wheelFixAttached) return;
-      el.__wheelFixAttached = true;
-      el.addEventListener('wheel', function(e) {
-        if (this.scrollHeight > this.clientHeight) {
-          const prevTop = this.scrollTop;
-          this.scrollTop += e.deltaY;
-          if (this.scrollTop !== prevTop) {
-            e.preventDefault();
-            e.stopPropagation();
-          }
+    // Delegated event listeners for cards grid
+    const cardsGridEl = document.getElementById('cardsGrid');
+    if (cardsGridEl) {
+      cardsGridEl.addEventListener('click', (e) => {
+        const openUrlLink = e.target.closest('a[data-open-url]');
+        if (openUrlLink) {
+          e.preventDefault();
+          e.stopPropagation();
+          openTab(openUrlLink.dataset.openUrl);
+          return;
         }
-      }, { passive: false });
+
+        const actionBtn = e.target.closest('[data-action]');
+        if (actionBtn) {
+          e.stopPropagation();
+          const action = actionBtn.dataset.action;
+          const id = actionBtn.dataset.id;
+          if (action === 'open-add-modal') {
+            openAddModal();
+          } else if (action === 'set-stage') {
+            setCardStage(id, actionBtn.dataset.stage, e);
+          } else if (action === 'flip-card') {
+            flipCard(id, e);
+          } else if (action === 'edit-card') {
+            openEditModal(id);
+          } else if (action === 'delete-card') {
+            deleteTarget(id);
+          } else if (action === 'copy-field') {
+            copyField(id, actionBtn.dataset.field, actionBtn);
+          }
+          return;
+        }
+
+        const cardScene = e.target.closest('.card-scene');
+        if (cardScene && cardScene.dataset.cardId) {
+          handleCardClick(cardScene.dataset.cardId, e);
+        }
+      });
+
+      cardsGridEl.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const cardScene = e.target.closest('.card-scene');
+        if (!cardScene || !cardScene.dataset.cardId) return;
+        if (e.target !== cardScene && e.target.closest('a, button, input, textarea, select')) {
+          return;
+        }
+        e.preventDefault();
+        flipCard(cardScene.dataset.cardId, e);
+      });
+
+      cardsGridEl.addEventListener('input', (e) => {
+        const ta = e.target.closest('textarea[data-field]');
+        if (!ta) return;
+        const id = ta.dataset.id;
+        const statusId = ta.dataset.statusId;
+        if (ta.dataset.field === 'message') {
+          handleMsgInput(id, ta.value, statusId);
+        } else if (ta.dataset.field === 'notes') {
+          handleNoteInput(id, ta.value, statusId);
+        }
+      });
     }
 
     document.addEventListener('wheel', function(e) {
@@ -1896,7 +1992,13 @@
         }
       ];
 
-      hitList = [...samples, ...hitList];
+      const existingIds = new Set(hitList.map(t => t.id));
+      const newSamples = samples.filter(s => !existingIds.has(s.id));
+      if (newSamples.length === 0) {
+        return;
+      }
+
+      hitList = [...newSamples, ...hitList];
       persistData();
       renderCards();
     });
@@ -1934,7 +2036,12 @@
 
     function escapeAttr(str) {
       if (!str) return '';
-      return String(str).replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
     }
   </script>
 </body>

@@ -602,6 +602,11 @@
       background: #161A26;
     }
 
+    .panel-drawer-header:focus-visible {
+      outline: 2px solid var(--accent, #818CF8);
+      outline-offset: -2px;
+    }
+
     .panel-title {
       display: flex;
       align-items: center;
@@ -1586,16 +1591,16 @@
       <!-- Bird Brand Button with About Hover Dialog -->
       <div class="activity-brand-wrap">
         <div class="activity-brand-btn" id="btnBrandBird" title="About Tailorbird">
-          <img src="data:image/png;base64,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" width="28" height="28" style="border-radius: 6px; display: block; pointer-events: none;" alt="Tailorbird">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" fill="none" style="border-radius: 6px; display: block; pointer-events: none;" aria-label="Tailorbird"><rect x="3" y="3" width="58" height="58" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-opacity="0.8"/><path d="M29 41v5.5M35 40.5V46" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round"/><path d="M17.5 41h14.5a12 12 0 0 0 12-12v-4.5a6 6 0 0 0-10.9-3.5L15.5 41" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="#818CF8" fill-opacity="0.15"/><path d="M44 24.5l4 .8-4 .8" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M24.5 41a9 9 0 0 0 5.8-15.9" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/><circle cx="38" cy="24.5" r="2.2" fill="#FFFFFF"/></svg>
         </div>
         <div class="about-popover" id="aboutPopover">
           <div class="about-header">
             <span class="about-header-icon" style="background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 8px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
-              <img src="data:image/png;base64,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" width="28" height="28" style="border-radius: 6px; display: block;" alt="Tailorbird">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" fill="none" style="border-radius: 6px; display: block;" aria-label="Tailorbird"><rect x="3" y="3" width="58" height="58" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-opacity="0.8"/><path d="M29 41v5.5M35 40.5V46" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round"/><path d="M17.5 41h14.5a12 12 0 0 0 12-12v-4.5a6 6 0 0 0-10.9-3.5L15.5 41" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="#818CF8" fill-opacity="0.15"/><path d="M44 24.5l4 .8-4 .8" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M24.5 41a9 9 0 0 0 5.8-15.9" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/><circle cx="38" cy="24.5" r="2.2" fill="#FFFFFF"/></svg>
             </span>
             <span class="about-title">Tailorbird</span>
             <span class="about-badge">v0.2.2</span>
-            <a class="about-github-icon-btn" href="https://github.com/joelstransky/Tailorbird" target="_blank" rel="noopener noreferrer" title="View Source on GitHub">
+            <a class="about-github-icon-btn" href="https://github.com/joelstransky/Tailorbird" data-external-url="https://github.com/joelstransky/Tailorbird" target="_blank" rel="noopener noreferrer" title="View Source on GitHub">
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
               </svg>
@@ -1603,26 +1608,18 @@
           </div>
           <div class="about-section">
             <div class="about-section-label">Credits</div>
-            <div class="about-section-val">Created by Joel Stransky</div>
+            <div class="about-section-val">Created by Tailorbird Contributors</div>
           </div>
           <div class="about-section">
-            <div class="about-section-label">Dependencies</div>
+            <div class="about-section-label">Engine</div>
             <div class="about-dep-list">
               <div class="about-dep-row">
-                <span class="about-dep-name">Rust</span>
-                <span class="about-dep-ver">v1.98.1</span>
+                <span class="about-dep-name">Runtime</span>
+                <span class="about-dep-ver">Rust / Wry</span>
               </div>
               <div class="about-dep-row">
-                <span class="about-dep-name">Tao</span>
-                <span class="about-dep-ver">v0.37.0</span>
-              </div>
-              <div class="about-dep-row">
-                <span class="about-dep-name">Wry</span>
-                <span class="about-dep-ver">v0.57.0</span>
-              </div>
-              <div class="about-dep-row">
-                <span class="about-dep-name">WebView2</span>
-                <span class="about-dep-ver">v0.39.1</span>
+                <span class="about-dep-name">Windowing</span>
+                <span class="about-dep-ver">Tao</span>
               </div>
             </div>
           </div>
@@ -1633,13 +1630,13 @@
         </div>
       </div>
 
-      <button class="activity-btn" id="actProfile" title="Profile" type="button" onclick="handleActivityClick('profile')">
+      <button class="activity-btn" id="actProfile" title="Profile" type="button" data-activity="profile">
         <svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
           <circle cx="12" cy="7" r="4"/>
         </svg>
       </button>
-      <button class="activity-btn" id="actResume" title="Resume & Work History" type="button" onclick="handleActivityClick('resume')">
+      <button class="activity-btn" id="actResume" title="Resume & Work History" type="button" data-activity="resume">
         <svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
           <polyline points="14 2 14 8 20 8"/>
@@ -1648,13 +1645,13 @@
           <polyline points="10 9 9 9 8 9"/>
         </svg>
       </button>
-      <button class="activity-btn" id="actFinder" title="Job Finder" type="button" onclick="handleActivityClick('finder')">
+      <button class="activity-btn" id="actFinder" title="Job Finder" type="button" data-activity="finder">
         <svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="11" cy="11" r="8"/>
           <line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
       </button>
-      <button class="activity-btn" id="actProspects" title="Prospects Pipeline" type="button" onclick="handleActivityClick('prospects')">
+      <button class="activity-btn" id="actProspects" title="Prospects Pipeline" type="button" data-activity="prospects">
         <svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
           <line x1="3" y1="9" x2="21" y2="9"/>
@@ -1662,7 +1659,7 @@
           <line x1="9" y1="3" x2="9" y2="21"/>
         </svg>
       </button>
-      <button class="activity-btn" id="actHitList" title="Outreach Roster" type="button" onclick="handleActivityClick('hitlist')">
+      <button class="activity-btn" id="actHitList" title="Outreach Roster" type="button" data-activity="hitlist">
         <svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/>
           <circle cx="12" cy="12" r="6"/>
@@ -1672,24 +1669,24 @@
     </div>
     <div class="activity-bottom">
       <div class="activity-help-wrap">
-        <button class="activity-btn" id="actHelp" title="Help & Feedback (?)" type="button" onclick="handleActivityClick('help')">
+        <button class="activity-btn" id="actHelp" title="Help & Feedback (?)" type="button" data-activity="help">
           <svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"/>
             <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
             <line x1="12" y1="17" x2="12.01" y2="17"/>
           </svg>
         </button>
-        <div class="help-popover-dialog" id="helpDialog" role="dialog" aria-label="Help & Feedback" onclick="event.stopPropagation();">
+        <div class="help-popover-dialog" id="helpDialog" role="dialog" aria-label="Help & Feedback">
           <div class="help-dialog-header">
             <div class="help-dialog-header-left">
               <span class="help-dialog-title">Help & Feedback</span>
             </div>
-            <button class="help-dialog-close-btn" type="button" onclick="closeHelpDialog()" title="Close (Esc)">✕</button>
+            <button class="help-dialog-close-btn" id="btnCloseHelpDialog" type="button" title="Close (Esc)">✕</button>
           </div>
           <div class="help-dialog-body">
             Have questions, feedback, or need assistance? Reach out to help improve Tailorbird.
           </div>
-          <a class="help-feedback-link" href="https://github.com/joelstransky/Tailorbird/issues" target="_blank" rel="noopener noreferrer" onclick="openExternalUrl(event, 'https://github.com/joelstransky/Tailorbird/issues')">
+          <a class="help-feedback-link" href="https://github.com/joelstransky/Tailorbird/issues" data-external-url="https://github.com/joelstransky/Tailorbird/issues" target="_blank" rel="noopener noreferrer">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
@@ -1701,14 +1698,14 @@
             </svg>
           </a>
           <div style="border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 6px; display: flex; flex-direction: column; gap: 2px;">
-            <a class="help-resource-link" href="https://github.com/joelstransky/Tailorbird#readme" target="_blank" rel="noopener noreferrer" onclick="openExternalUrl(event, 'https://github.com/joelstransky/Tailorbird#readme')">
+            <a class="help-resource-link" href="https://github.com/joelstransky/Tailorbird#readme" data-external-url="https://github.com/joelstransky/Tailorbird#readme" target="_blank" rel="noopener noreferrer">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
                 <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
               </svg>
               <span>User Guide & Docs</span>
             </a>
-            <a class="help-resource-link" href="https://github.com/joelstransky/Tailorbird" target="_blank" rel="noopener noreferrer" onclick="openExternalUrl(event, 'https://github.com/joelstransky/Tailorbird')">
+            <a class="help-resource-link" href="https://github.com/joelstransky/Tailorbird" data-external-url="https://github.com/joelstransky/Tailorbird" target="_blank" rel="noopener noreferrer">
               <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
               </svg>
@@ -1717,7 +1714,7 @@
           </div>
         </div>
       </div>
-      <button class="activity-btn" id="actSettings" title="Settings (Accent Color)" type="button" onclick="handleActivityClick('settings')">
+      <button class="activity-btn" id="actSettings" title="Settings (Accent Color)" type="button" data-activity="settings">
         <svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -1734,7 +1731,7 @@
 
     <!-- Drawer 1: Candidate Profile -->
     <div class="panel-drawer" id="drawerProfile">
-      <div class="panel-drawer-header" onclick="toggleDrawer('drawerProfile')">
+      <div class="panel-drawer-header" role="button" tabindex="0" data-drawer="drawerProfile">
         <span class="panel-title">
           <span class="panel-chevron">▶</span>
           <svg class="panel-title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1743,8 +1740,8 @@
           </svg>
           <span>Profile</span>
         </span>
-        <div class="panel-header-actions" onclick="event.stopPropagation();">
-          <button class="header-action-btn header-action-primary drawer-action-btn" id="btnAutofill" title="Autofill Application Form">
+        <div class="panel-header-actions">
+          <button class="header-action-btn header-action-primary drawer-action-btn" id="btnAutofill" type="button" title="Autofill Application Form">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
             </svg>
@@ -1764,8 +1761,8 @@
         </div>
         <!-- Profile Tab Bar -->
         <div class="wh-tabs-container">
-          <button class="wh-tab-btn active" id="tabBtnProfileGeneral" type="button" onclick="switchProfileTab('general')">General</button>
-          <button class="wh-tab-btn" id="tabBtnProfileDemographics" type="button" onclick="switchProfileTab('demographics')">Demographics (EEO)</button>
+          <button class="wh-tab-btn active" id="tabBtnProfileGeneral" type="button" data-profile-tab="general">General</button>
+          <button class="wh-tab-btn" id="tabBtnProfileDemographics" type="button" data-profile-tab="demographics">Demographics (EEO)</button>
         </div>
 
         <!-- Tab 1: General Info View -->
@@ -1921,7 +1918,7 @@
 
     <!-- Drawer 2: Resume & Work History -->
     <div class="panel-drawer" id="drawerResume">
-      <div class="panel-drawer-header" onclick="toggleDrawer('drawerResume')">
+      <div class="panel-drawer-header" role="button" tabindex="0" data-drawer="drawerResume">
         <span class="panel-title">
           <span class="panel-chevron">▶</span>
           <svg class="panel-title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1930,14 +1927,14 @@
           </svg>
           <span id="drawerWorkTitle">Work History</span>
         </span>
-        <div class="panel-header-actions" onclick="event.stopPropagation();"></div>
+        <div class="panel-header-actions"></div>
       </div>
 
       <div class="panel-content">
         <!-- Work History / Special Fields Tab Bar -->
         <div class="wh-tabs-container">
-          <button class="wh-tab-btn active" id="tabBtnHistory" type="button" onclick="switchWorkHistoryTab('history')">Work History</button>
-          <button class="wh-tab-btn" id="tabBtnSpecial" type="button" onclick="switchWorkHistoryTab('special')">Special Fields</button>
+          <button class="wh-tab-btn active" id="tabBtnHistory" type="button" data-wh-tab="history">Work History</button>
+          <button class="wh-tab-btn" id="tabBtnSpecial" type="button" data-wh-tab="special">Special Fields</button>
         </div>
 
         <!-- Tab 1: Work History View -->
@@ -1993,7 +1990,7 @@
           <!-- Action bar placed directly above the first work history item -->
           <div style="display:flex; justify-content:space-between; align-items:center; margin: 4px 0 6px 0; flex-shrink: 0;">
             <span style="font-size: 10px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Positions</span>
-            <button class="header-action-btn" id="btnAddPosition" title="Add Position">
+            <button class="header-action-btn" id="btnAddPosition" type="button" title="Add Position">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19"></line>
                 <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -2030,7 +2027,7 @@
 
     <!-- Drawer 3: Job Finder -->
     <div class="panel-drawer" id="drawerFinder">
-      <div class="panel-drawer-header" onclick="toggleDrawer('drawerFinder')">
+      <div class="panel-drawer-header" role="button" tabindex="0" data-drawer="drawerFinder">
         <span class="panel-title">
           <span class="panel-chevron">▶</span>
           <svg class="panel-title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2039,8 +2036,8 @@
           </svg>
           <span>Job Finder</span>
         </span>
-        <div class="panel-header-actions" onclick="event.stopPropagation();">
-          <button class="header-action-btn header-action-primary drawer-action-btn" id="btnRunSearch" title="Search Job Listings">
+        <div class="panel-header-actions">
+          <button class="header-action-btn header-action-primary drawer-action-btn" id="btnRunSearch" type="button" title="Search Job Listings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -2120,7 +2117,7 @@
 
     <!-- Drawer 4: Prospect Spreadsheet -->
     <div class="panel-drawer" id="drawerProspects">
-      <div class="panel-drawer-header" onclick="toggleDrawer('drawerProspects')">
+      <div class="panel-drawer-header" role="button" tabindex="0" data-drawer="drawerProspects">
         <span class="panel-title">
           <span class="panel-chevron">▶</span>
           <svg class="panel-title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2131,8 +2128,8 @@
           </svg>
           <span>Prospects <span id="prospectCount" style="color: var(--app-text-muted); font-weight: normal;">(0)</span></span>
         </span>
-        <div class="panel-header-actions" onclick="event.stopPropagation();">
-          <button class="header-action-btn header-action-primary drawer-action-btn" id="btnRecordPage" title="Record current listing into sheet">
+        <div class="panel-header-actions">
+          <button class="header-action-btn header-action-primary drawer-action-btn" id="btnRecordPage" type="button" title="Record current listing into sheet">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <line x1="12" y1="5" x2="12" y2="19"></line>
               <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -2145,7 +2142,7 @@
       <div class="panel-content" style="padding: 6px;">
         <div class="layers-toolbar">
           <input type="text" id="prospectFilter" placeholder="Filter company / title..." style="height: 22px; font-size: 10px; flex: 1;">
-          <button class="ps-btn ps-btn-sm" id="btnExportCsv" title="Export to CSV">
+          <button class="ps-btn ps-btn-sm" id="btnExportCsv" type="button" title="Export to CSV">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
@@ -2223,8 +2220,8 @@
       <div style="font-size:12px; font-weight:700; color:#ff7878; margin-bottom:6px;">Replace Work History?</div>
       <p style="font-size:11px; color:#cccccc; line-height:1.4;">Importing this resume will replace your current manual work history entries. Do you wish to continue?</p>
       <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:12px;">
-        <button class="ps-btn ps-btn-sm" id="btnCancelImport">Cancel</button>
-        <button class="ps-btn ps-btn-danger ps-btn-sm" id="btnProceedImport">Yes, Overwrite</button>
+        <button class="ps-btn ps-btn-sm" id="btnCancelImport" type="button">Cancel</button>
+        <button class="ps-btn ps-btn-danger ps-btn-sm" id="btnProceedImport" type="button">Yes, Overwrite</button>
       </div>
     </div>
   </div>
@@ -2238,8 +2235,8 @@
       </div>
       <p style="font-size:11px; color:#cccccc; line-height:1.4;" id="deleteHistoryMessage">Are you sure you want to delete this position from your work history? This action cannot be undone.</p>
       <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:12px;">
-        <button class="ps-btn ps-btn-sm" id="btnCancelDeleteHistory">Cancel</button>
-        <button class="ps-btn ps-btn-danger ps-btn-sm" id="btnProceedDeleteHistory">Delete</button>
+        <button class="ps-btn ps-btn-sm" id="btnCancelDeleteHistory" type="button">Cancel</button>
+        <button class="ps-btn ps-btn-danger ps-btn-sm" id="btnProceedDeleteHistory" type="button">Delete</button>
       </div>
     </div>
   </div>
@@ -2253,7 +2250,7 @@
       </div>
       <p style="font-size:11px; color:#cccccc; line-height:1.45; word-break: break-word;" id="errorModalMessage">An error occurred while reading the file.</p>
       <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:14px;">
-        <button class="ps-btn ps-btn-primary ps-btn-sm" id="btnDismissError">OK</button>
+        <button class="ps-btn ps-btn-primary ps-btn-sm" id="btnDismissError" type="button">OK</button>
       </div>
     </div>
   </div>
@@ -2427,6 +2424,9 @@
       el.value = val || '';
     }
 
+    let loadedSalaryMin = '';
+    let loadedSalaryMax = '';
+
     function handleAutofill() {
       try {
         const data = {
@@ -2441,8 +2441,8 @@
           github: (document.getElementById('github') ? document.getElementById('github').value : '').trim(),
           portfolioUrl: (document.getElementById('portfolioUrl') ? document.getElementById('portfolioUrl').value : '').trim(),
           experienceYears: (document.getElementById('experienceYears') ? document.getElementById('experienceYears').value : '').trim(),
-          salaryMin: '',
-          salaryMax: '',
+          salaryMin: loadedSalaryMin,
+          salaryMax: loadedSalaryMax,
           gender: getGender(),
           race: getRace(),
           veteranStatus: getVeteranStatus(),
@@ -2452,7 +2452,6 @@
           workHistory: workHistory || [],
           specialFields: specialFields || []
         };
-        console.log('[Tailorbird UI] Sending AUTOFILL IPC:', data);
         sendIpc('AUTOFILL', { data });
       } catch (err) {
         console.error('[Tailorbird UI] Error in handleAutofill:', err);
@@ -2612,17 +2611,73 @@
 
         card.innerHTML = `
           <div class="history-card-header">
-            <input type="text" value="${escapeHtml(entry.role || '')}" placeholder="Role / Title" style="font-weight:700; flex:1; height:22px;" oninput="handleHistoryInput(${idx}, 'role', this.value)" onchange="updateHistory(${idx}, 'role', this.value)">
-            <button class="ps-btn ps-btn-danger ps-btn-sm" style="padding:1px 5px; height:20px;" onclick="deleteHistory(${idx})" title="Delete entry">✕</button>
+            <input type="text" value="${escapeHtml(entry.role || '')}" placeholder="Role / Title" style="font-weight:700; flex:1; height:22px;" data-history-idx="${idx}" data-history-field="role">
+            <button class="ps-btn ps-btn-danger ps-btn-sm" type="button" style="padding:1px 5px; height:20px;" data-action="delete-history" data-history-idx="${idx}" title="Delete entry">✕</button>
           </div>
           <div style="display:flex; gap:4px;">
-            <input type="text" value="${escapeHtml(entry.company || '')}" placeholder="Company Name" style="flex:1; height:20px; font-size:10px;" oninput="handleHistoryInput(${idx}, 'company', this.value)" onchange="updateHistory(${idx}, 'company', this.value)">
-            <input type="text" value="${escapeHtml(dateDisplay)}" placeholder="Dates" style="width:105px; height:20px; font-size:10px;" oninput="handleHistoryDatesInput(${idx}, this.value)" onchange="updateHistoryDates(${idx}, this.value)">
+            <input type="text" value="${escapeHtml(entry.company || '')}" placeholder="Company Name" style="flex:1; height:20px; font-size:10px;" data-history-idx="${idx}" data-history-field="company">
+            <input type="text" value="${escapeHtml(dateDisplay)}" placeholder="Dates" style="width:105px; height:20px; font-size:10px;" data-history-idx="${idx}" data-history-field="dates">
           </div>
-          <textarea rows="2" placeholder="Responsibilities & highlights..." style="resize:vertical; font-size:10.5px; height:46px;" oninput="handleHistoryInput(${idx}, 'summary', this.value)" onchange="updateHistory(${idx}, 'summary', this.value)">${escapeHtml(entry.summary || '')}</textarea>
+          <textarea rows="2" placeholder="Responsibilities & highlights..." style="resize:vertical; font-size:10.5px; height:46px;" data-history-idx="${idx}" data-history-field="summary">${escapeHtml(entry.summary || '')}</textarea>
         `;
         workHistoryList.appendChild(card);
       });
+    }
+
+    if (workHistoryList) {
+      workHistoryList.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-action="delete-history"]');
+        if (delBtn) {
+          const idx = parseInt(delBtn.dataset.historyIdx, 10);
+          if (!Number.isNaN(idx)) deleteHistory(idx);
+        }
+      });
+      workHistoryList.addEventListener('input', (e) => {
+        const el = e.target.closest('[data-history-field]');
+        if (!el) return;
+        const idx = parseInt(el.dataset.historyIdx, 10);
+        if (Number.isNaN(idx)) return;
+        const field = el.dataset.historyField;
+        if (field === 'dates') {
+          handleHistoryDatesInput(idx, el.value);
+        } else {
+          handleHistoryInput(idx, field, el.value);
+        }
+      });
+      workHistoryList.addEventListener('change', (e) => {
+        const el = e.target.closest('[data-history-field]');
+        if (!el) return;
+        const idx = parseInt(el.dataset.historyIdx, 10);
+        if (Number.isNaN(idx)) return;
+        const field = el.dataset.historyField;
+        if (field === 'dates') {
+          updateHistoryDates(idx, el.value);
+        } else {
+          updateHistory(idx, field, el.value);
+        }
+      });
+    }
+
+    function splitDateRange(value) {
+      const trimmed = String(value || '').trim();
+      if (!trimmed) return { startDate: '', endDate: '' };
+      const spaced = trimmed.split(/\s+[-–—]\s+/);
+      if (spaced.length >= 2) {
+        return {
+          startDate: spaced[0].trim(),
+          endDate: spaced.slice(1).join(' - ').trim() || 'Present'
+        };
+      }
+      if (!/^\d{4}-\d{1,2}(?:-\d{1,2})?$/.test(trimmed)) {
+        const dashIdx = trimmed.search(/[-–—]/);
+        if (dashIdx > 0) {
+          return {
+            startDate: trimmed.slice(0, dashIdx).trim(),
+            endDate: trimmed.slice(dashIdx + 1).trim() || 'Present'
+          };
+        }
+      }
+      return { startDate: trimmed, endDate: '' };
     }
 
     function handleHistoryInput(index, field, value) {
@@ -2634,9 +2689,9 @@
 
     function handleHistoryDatesInput(index, value) {
       if (workHistory[index]) {
-        const parts = value.split('-');
-        workHistory[index].startDate = (parts[0] || '').trim();
-        workHistory[index].endDate = (parts[1] || 'Present').trim();
+        const { startDate, endDate } = splitDateRange(value);
+        workHistory[index].startDate = startDate;
+        workHistory[index].endDate = endDate;
         updateScanCalloutVisibility();
       }
     }
@@ -2651,9 +2706,9 @@
 
     function updateHistoryDates(index, value) {
       if (workHistory[index]) {
-        const parts = value.split('-');
-        workHistory[index].startDate = (parts[0] || '').trim();
-        workHistory[index].endDate = (parts[1] || 'Present').trim();
+        const { startDate, endDate } = splitDateRange(value);
+        workHistory[index].startDate = startDate;
+        workHistory[index].endDate = endDate;
         updateScanCalloutVisibility();
         saveAllData();
       }
@@ -2828,19 +2883,45 @@
 
         card.innerHTML = `
           <div class="special-field-header">
-            <input type="text" class="special-field-label" value="${escapeHtml(item.label || '')}" placeholder="Question / Label (e.g. Why are you passionate about tailoring leaves with us?)" oninput="handleSpecialFieldInput(${idx}, 'label', this.value)" onchange="updateSpecialField(${idx}, 'label', this.value)">
-            <button class="ps-btn ps-btn-sm btn-copy-field" id="btnCopyField_${idx}" onclick="copySpecialField(${idx})" title="Copy text to clipboard">
+            <input type="text" class="special-field-label" value="${escapeHtml(item.label || '')}" placeholder="Question / Label (e.g. Why are you passionate about tailoring leaves with us?)" data-sf-idx="${idx}" data-sf-field="label">
+            <button class="ps-btn ps-btn-sm btn-copy-field" id="btnCopyField_${idx}" type="button" data-action="copy-sf" data-sf-idx="${idx}" title="Copy text to clipboard">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
                 <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
               </svg>
               <span>Copy</span>
             </button>
-            <button class="ps-btn ps-btn-danger ps-btn-sm" style="padding: 1px 5px; height: 20px;" onclick="deleteSpecialField(${idx})" title="Delete special field">✕</button>
+            <button class="ps-btn ps-btn-danger ps-btn-sm" type="button" style="padding: 1px 5px; height: 20px;" data-action="delete-sf" data-sf-idx="${idx}" title="Delete special field">✕</button>
           </div>
-          <textarea class="special-field-textarea" placeholder="Paste or type your custom paragraph here..." oninput="handleSpecialFieldInput(${idx}, 'content', this.value)" onchange="updateSpecialField(${idx}, 'content', this.value)">${escapeHtml(item.content || '')}</textarea>
+          <textarea class="special-field-textarea" placeholder="Paste or type your custom paragraph here..." data-sf-idx="${idx}" data-sf-field="content">${escapeHtml(item.content || '')}</textarea>
         `;
         specialFieldsList.appendChild(card);
+      });
+    }
+
+    if (specialFieldsList) {
+      specialFieldsList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const idx = parseInt(btn.dataset.sfIdx, 10);
+        if (Number.isNaN(idx)) return;
+        if (btn.dataset.action === 'copy-sf') {
+          copySpecialField(idx);
+        } else if (btn.dataset.action === 'delete-sf') {
+          deleteSpecialField(idx);
+        }
+      });
+      specialFieldsList.addEventListener('input', (e) => {
+        const el = e.target.closest('[data-sf-field]');
+        if (!el) return;
+        const idx = parseInt(el.dataset.sfIdx, 10);
+        if (!Number.isNaN(idx)) handleSpecialFieldInput(idx, el.dataset.sfField, el.value);
+      });
+      specialFieldsList.addEventListener('change', (e) => {
+        const el = e.target.closest('[data-sf-field]');
+        if (!el) return;
+        const idx = parseInt(el.dataset.sfIdx, 10);
+        if (!Number.isNaN(idx)) updateSpecialField(idx, el.dataset.sfField, el.value);
       });
     }
 
@@ -3064,12 +3145,13 @@
         const canAdvance = statusIdx < PROSPECT_STAGES.length - 1;
         const statusColor = getStatusColor(currentStatus);
 
+        const safePid = escapeHtml(pid);
         const statusStepperHtml = `
           <td>
             <div class="prospect-status-stepper">
-              <button type="button" class="prospect-step-btn" onclick="retreatProspectStatus(${originalIndex})" title="${canRetreat ? 'Retreat to ' + PROSPECT_STAGES[statusIdx - 1] : 'Initial stage'}" ${!canRetreat ? 'disabled' : ''}>&minus;</button>
+              <button type="button" class="prospect-step-btn" data-action="retreat-prospect" data-index="${originalIndex}" title="${canRetreat ? 'Retreat to ' + PROSPECT_STAGES[statusIdx - 1] : 'Initial stage'}" ${!canRetreat ? 'disabled' : ''}>&minus;</button>
               <span class="prospect-status-text" style="color: ${statusColor};" title="${escapeHtml(currentStatus)}">${escapeHtml(currentStatus)}</span>
-              <button type="button" class="prospect-step-btn" onclick="advanceProspectStatus(${originalIndex})" title="${canAdvance ? 'Advance to ' + PROSPECT_STAGES[statusIdx + 1] : 'Final stage'}" ${!canAdvance ? 'disabled' : ''}>+</button>
+              <button type="button" class="prospect-step-btn" data-action="advance-prospect" data-index="${originalIndex}" title="${canAdvance ? 'Advance to ' + PROSPECT_STAGES[statusIdx + 1] : 'Final stage'}" ${!canAdvance ? 'disabled' : ''}>+</button>
             </div>
           </td>
         `;
@@ -3078,18 +3160,18 @@
           tr.className = 'prospect-row-editing';
           tr.innerHTML = `
             <td>
-              <input type="text" id="edit-company-${pid}" class="ps-table-input" value="${escapeHtml(p.company)}" placeholder="Company" onkeydown="if(event.key==='Enter')saveEditProspect('${pid}');if(event.key==='Escape')cancelEditProspect('${pid}');">
+              <input type="text" id="edit-company-${safePid}" class="ps-table-input" data-edit-pid="${safePid}" value="${escapeHtml(p.company)}" placeholder="Company">
             </td>
             <td>
-              <input type="text" id="edit-role-${pid}" class="ps-table-input" value="${escapeHtml(p.jobTitle)}" placeholder="Role / Title" onkeydown="if(event.key==='Enter')saveEditProspect('${pid}');if(event.key==='Escape')cancelEditProspect('${pid}');">
+              <input type="text" id="edit-role-${safePid}" class="ps-table-input" data-edit-pid="${safePid}" value="${escapeHtml(p.jobTitle)}" placeholder="Role / Title">
             </td>
             ${statusStepperHtml}
             <td>
-              <input type="text" id="edit-url-${pid}" class="ps-table-input" value="${escapeHtml(p.url)}" placeholder="https://..." onkeydown="if(event.key==='Enter')saveEditProspect('${pid}');if(event.key==='Escape')cancelEditProspect('${pid}');">
+              <input type="text" id="edit-url-${safePid}" class="ps-table-input" data-edit-pid="${safePid}" value="${escapeHtml(p.url)}" placeholder="https://...">
             </td>
             <td style="text-align:right; white-space:nowrap;">
-              <button class="ps-btn ps-btn-blue ps-btn-sm" style="padding:1px 5px;" onclick="saveEditProspect('${pid}')" title="Save changes (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:11px; height:11px;"><polyline points="20 6 9 17 4 12"></polyline></svg></button>
-              <button class="ps-btn ps-btn-sm" style="padding:1px 5px; margin-left:3px;" onclick="cancelEditProspect('${pid}')" title="Cancel edit (Esc)">✕</button>
+              <button class="ps-btn ps-btn-blue ps-btn-sm" type="button" style="padding:1px 5px;" data-action="save-prospect" data-pid="${safePid}" title="Save changes (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:11px; height:11px;"><polyline points="20 6 9 17 4 12"></polyline></svg></button>
+              <button class="ps-btn ps-btn-sm" type="button" style="padding:1px 5px; margin-left:3px;" data-action="cancel-prospect" data-pid="${safePid}" title="Cancel edit (Esc)">✕</button>
             </td>
           `;
         } else {
@@ -3097,15 +3179,54 @@
             <td><strong style="color:#eee;">${escapeHtml(p.company)}</strong></td>
             <td title="${escapeHtml(p.jobTitle)}">${escapeHtml(p.jobTitle)}</td>
             ${statusStepperHtml}
-            <td><span class="prospect-link" onclick="openProspectUrl('${escapeHtml(p.url)}')">${escapeHtml(p.url)}</span></td>
+            <td><span class="prospect-link" data-action="open-prospect-url" data-url="${escapeHtml(p.url)}">${escapeHtml(p.url)}</span></td>
             <td style="text-align:right; white-space:nowrap;">
-              <button class="ps-btn ps-btn-sm" style="padding:1px 5px;" onclick="startEditProspect('${pid}')" title="Edit row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px; height:11px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
-              <button class="ps-btn ps-btn-danger ps-btn-sm" style="padding:1px 5px; margin-left:3px;" onclick="deleteProspect(${originalIndex})" title="Delete prospect">✕</button>
+              <button class="ps-btn ps-btn-sm" type="button" style="padding:1px 5px;" data-action="edit-prospect" data-pid="${safePid}" title="Edit row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px; height:11px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
+              <button class="ps-btn ps-btn-danger ps-btn-sm" type="button" style="padding:1px 5px; margin-left:3px;" data-action="delete-prospect" data-index="${originalIndex}" title="Delete prospect">✕</button>
             </td>
           `;
         }
 
         prospectTableBody.appendChild(tr);
+      });
+    }
+
+    if (prospectTableBody) {
+      prospectTableBody.addEventListener('click', (e) => {
+        const target = e.target.closest('[data-action]');
+        if (!target) return;
+        const action = target.dataset.action;
+        if (action === 'retreat-prospect') {
+          const idx = parseInt(target.dataset.index, 10);
+          if (!Number.isNaN(idx)) retreatProspectStatus(idx);
+        } else if (action === 'advance-prospect') {
+          const idx = parseInt(target.dataset.index, 10);
+          if (!Number.isNaN(idx)) advanceProspectStatus(idx);
+        } else if (action === 'save-prospect') {
+          saveEditProspect(target.dataset.pid);
+        } else if (action === 'cancel-prospect') {
+          cancelEditProspect(target.dataset.pid);
+        } else if (action === 'edit-prospect') {
+          startEditProspect(target.dataset.pid);
+        } else if (action === 'delete-prospect') {
+          const idx = parseInt(target.dataset.index, 10);
+          if (!Number.isNaN(idx)) deleteProspect(idx);
+        } else if (action === 'open-prospect-url') {
+          openProspectUrl(target.dataset.url);
+        }
+      });
+
+      prospectTableBody.addEventListener('keydown', (e) => {
+        const input = e.target.closest('input[data-edit-pid]');
+        if (!input) return;
+        const pid = input.dataset.editPid;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveEditProspect(pid);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          cancelEditProspect(pid);
+        }
       });
     }
 
@@ -3183,10 +3304,30 @@
       saveAllData();
     }
 
-    function openProspectUrl(url) {
-      if (url) {
-        sendIpc('NAVIGATE', { url });
+    function isSafeUrl(url) {
+      if (!url || typeof url !== 'string') return false;
+      const trimmed = url.trim();
+      if (trimmed.startsWith('local://')) return true;
+      try {
+        const parsed = new URL(trimmed);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch (_) {
+        return false;
       }
+    }
+
+    function openProspectUrl(url) {
+      if (isSafeUrl(url)) {
+        sendIpc('NAVIGATE', { url: url.trim() });
+      }
+    }
+
+    function csvCell(val) {
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) {
+        s = "'" + s;
+      }
+      return '"' + s.replace(/"/g, '""') + '"';
     }
 
     // Export CSV
@@ -3198,7 +3339,14 @@
 
       let csv = 'Company,Job Title,Status,Date Added,URL,Notes\n';
       prospects.forEach(p => {
-        csv += `"${(p.company||'').replace(/"/g, '""')}","${(p.jobTitle||'').replace(/"/g, '""')}","${p.status}","${p.dateAdded}","${(p.url||'').replace(/"/g, '""')}","${(p.notes||'').replace(/"/g, '""')}"\n`;
+        csv += [
+          csvCell(p.company),
+          csvCell(p.jobTitle),
+          csvCell(p.status),
+          csvCell(p.dateAdded),
+          csvCell(p.url),
+          csvCell(p.notes)
+        ].join(',') + '\n';
       });
 
       sendIpc('EXPORT_PROSPECTS_CSV', { csv });
@@ -3270,7 +3418,6 @@
 
     function applyLoadedData(data, preserveDrawers = false) {
       if (!data) return;
-      console.log('[Tailorbird UI] Loading data into Control Panel:', data);
 
       // 1. Candidate Profile
       if (data.candidateProfile) {
@@ -3284,6 +3431,8 @@
         if (data.candidateProfile.github !== undefined) document.getElementById('github').value = data.candidateProfile.github || '';
         if (data.candidateProfile.portfolioUrl !== undefined) document.getElementById('portfolioUrl').value = data.candidateProfile.portfolioUrl || '';
         if (data.candidateProfile.experienceYears !== undefined) document.getElementById('experienceYears').value = data.candidateProfile.experienceYears || '';
+        if (data.candidateProfile.salaryMin !== undefined) loadedSalaryMin = data.candidateProfile.salaryMin || '';
+        if (data.candidateProfile.salaryMax !== undefined) loadedSalaryMax = data.candidateProfile.salaryMax || '';
         if (data.candidateProfile.gender !== undefined) setGender(data.candidateProfile.gender || '');
         if (data.candidateProfile.race !== undefined) setRace(data.candidateProfile.race || '');
         if (data.candidateProfile.veteranStatus !== undefined) setVeteranStatus(data.candidateProfile.veteranStatus || '');
@@ -3299,6 +3448,8 @@
         document.getElementById('github').value = '';
         document.getElementById('portfolioUrl').value = '';
         document.getElementById('experienceYears').value = '';
+        loadedSalaryMin = '';
+        loadedSalaryMax = '';
         setGender('');
         setRace('');
         setVeteranStatus('');
@@ -3306,10 +3457,10 @@
       }
 
       // 2. Resume & Cover Letter Source
-      if (data.resumeSource !== undefined && data.resumeSource !== null && data.resumeSource !== '') {
+      if (data.resumeSource !== undefined && data.resumeSource !== null) {
         resumeSourceInput.value = data.resumeSource;
       }
-      if (data.coverLetterSource !== undefined && data.coverLetterSource !== null && data.coverLetterSource !== '' && coverLetterSourceInput) {
+      if (data.coverLetterSource !== undefined && data.coverLetterSource !== null && coverLetterSourceInput) {
         coverLetterSourceInput.value = data.coverLetterSource;
       }
 
@@ -3535,37 +3686,6 @@
       applyLoadedData(data, true);
     };
 
-    window.setResumePath = function(path) {
-      resumeSourceInput.value = path;
-      updateCandidateSummaryUI();
-      saveAllData();
-    };
-
-    window.setCoverLetterPath = function(path) {
-      if (coverLetterSourceInput) {
-        coverLetterSourceInput.value = path;
-        saveAllData();
-      }
-    };
-
-    window.setWorkHistory = function(entries) {
-      workHistory = entries || [];
-      renderWorkHistory();
-      saveAllData();
-    };
-
-    window.setSpecialFields = function(list) {
-      specialFields = list || [];
-      renderSpecialFields();
-      saveAllData();
-    };
-
-    window.setProspects = function(p) {
-      prospects = p || [];
-      renderProspects();
-      saveAllData();
-    };
-
     function saveAllData() {
       if (!isDataLoaded) {
         console.warn('[Tailorbird UI] Skipping saveAllData because data is not yet loaded.');
@@ -3584,8 +3704,8 @@
         github: document.getElementById('github').value.trim(),
         portfolioUrl: document.getElementById('portfolioUrl').value.trim(),
         experienceYears: document.getElementById('experienceYears').value.trim(),
-        salaryMin: '',
-        salaryMax: '',
+        salaryMin: loadedSalaryMin,
+        salaryMax: loadedSalaryMax,
         gender: getGender(),
         race: getRace(),
         veteranStatus: getVeteranStatus(),
@@ -3678,8 +3798,48 @@
         event.preventDefault();
         event.stopPropagation();
       }
-      sendIpc('OPEN_NEW_TAB', { url });
+      if (!isSafeUrl(url)) return;
+      sendIpc('OPEN_NEW_TAB', { url: url.trim() });
       closeHelpDialog();
+    }
+
+    // Wire up static UI interactions without inline event handlers
+    document.querySelectorAll('[data-activity]').forEach(btn => {
+      btn.addEventListener('click', () => handleActivityClick(btn.dataset.activity));
+    });
+
+    document.querySelectorAll('.panel-drawer-header[data-drawer]').forEach(header => {
+      header.addEventListener('click', (e) => {
+        if (e.target.closest('.panel-header-actions')) return;
+        toggleDrawer(header.dataset.drawer);
+      });
+      header.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (e.target !== header && e.target.closest('button, a, input, select, textarea')) return;
+        e.preventDefault();
+        toggleDrawer(header.dataset.drawer);
+      });
+    });
+
+    document.querySelectorAll('[data-profile-tab]').forEach(btn => {
+      btn.addEventListener('click', () => switchProfileTab(btn.dataset.profileTab));
+    });
+
+    document.querySelectorAll('[data-wh-tab]').forEach(btn => {
+      btn.addEventListener('click', () => switchWorkHistoryTab(btn.dataset.whTab));
+    });
+
+    document.querySelectorAll('a[data-external-url]').forEach(link => {
+      link.addEventListener('click', (e) => openExternalUrl(e, link.dataset.externalUrl));
+    });
+
+    const helpDialogEl = document.getElementById('helpDialog');
+    if (helpDialogEl) {
+      helpDialogEl.addEventListener('click', (e) => e.stopPropagation());
+    }
+    const btnCloseHelpDialog = document.getElementById('btnCloseHelpDialog');
+    if (btnCloseHelpDialog) {
+      btnCloseHelpDialog.addEventListener('click', closeHelpDialog);
     }
 
     document.addEventListener('click', (e) => {
@@ -3718,7 +3878,7 @@
     let currentPrimaryColor = (window.__INITIAL_PRIMARY_COLOR__) || safeGetStorage('tailorbird_primary_color') || '#818CF8';
 
     function applyPrimaryColor(hex, shouldBroadcast = false) {
-      if (!hex) return;
+      if (!hex || typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
       currentPrimaryColor = hex;
       safeSetStorage('tailorbird_primary_color', hex);
 
@@ -3864,10 +4024,13 @@
       updateCandidateSummaryUI();
     }
 
-    // Also trigger LOAD_DATA via IPC with retry
+    // Also trigger LOAD_DATA via IPC with bounded retry
+    let loadDataRetries = 0;
+    const MAX_LOAD_DATA_RETRIES = 50;
     function triggerLoadData() {
       if (!isDataLoaded) {
-        if (!sendIpc('LOAD_DATA')) {
+        if (!sendIpc('LOAD_DATA') && loadDataRetries < MAX_LOAD_DATA_RETRIES) {
+          loadDataRetries++;
           setTimeout(triggerLoadData, 80);
         }
       }

@@ -3,7 +3,7 @@
 
 #define MyAppName "Tailorbird"
 #define MyAppVersion "0.2.2"
-#define MyAppPublisher "Joel Stransky"
+#define MyAppPublisher "Tailorbird"
 #define MyAppURL "https://github.com/joelstransky/Tailorbird"
 #define MyAppExeName "tailorbird.exe"
 

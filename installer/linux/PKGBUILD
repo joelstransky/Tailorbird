@@ -1,4 +1,4 @@
-# Maintainer: Joel Stransky <stranskydesign@gmail.com>
+# Maintainer: Tailorbird Contributors
 pkgname=tailorbird
 pkgver=0.2.2
 pkgrel=1
@@ -9,6 +9,7 @@ license=('MIT')
 depends=('webkit2gtk-4.1' 'openssl')
 makedepends=('cargo' 'git')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# Checksum is skipped in the repo template; run `updpkgsums` (or replace with the release tarball's sha256sum) before publishing to AUR.
 sha256sums=('SKIP')
 
 build() {

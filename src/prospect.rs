@@ -1,9 +1,20 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::autofill::CandidateProfile;
 use crate::resume::WorkHistoryEntry;
+
+static DATA_STORE: OnceLock<Mutex<Option<AppData>>> = OnceLock::new();
+static TMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+fn data_store() -> &'static Mutex<Option<AppData>> {
+    DATA_STORE.get_or_init(|| Mutex::new(None))
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,6 +138,17 @@ pub struct AppData {
     pub primary_color: Option<String>,
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn resolve_linux_config_dir(xdg: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
+    if let Some(xdg_dir) = xdg.map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(PathBuf::from(xdg_dir).join("tailorbird"));
+    }
+    if let Some(home_dir) = home.map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(PathBuf::from(home_dir).join(".config").join("tailorbird"));
+    }
+    None
+}
+
 fn storage_file_path() -> PathBuf {
     // 1. In debug/development mode only, check current working directory for local testing
     #[cfg(debug_assertions)]
@@ -170,12 +192,9 @@ fn storage_file_path() -> PathBuf {
     // Linux (Arch, Debian, etc.): $XDG_CONFIG_HOME/tailorbird or ~/.config/tailorbird
     #[cfg(target_os = "linux")]
     {
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-            let app_dir = PathBuf::from(xdg).join("tailorbird");
-            let _ = fs::create_dir_all(&app_dir);
-            return app_dir.join("tailorbird_data.json");
-        } else if let Ok(home) = std::env::var("HOME") {
-            let app_dir = PathBuf::from(home).join(".config").join("tailorbird");
+        let xdg = std::env::var("XDG_CONFIG_HOME").ok();
+        let home = std::env::var("HOME").ok();
+        if let Some(app_dir) = resolve_linux_config_dir(xdg.as_deref(), home.as_deref()) {
             let _ = fs::create_dir_all(&app_dir);
             return app_dir.join("tailorbird_data.json");
         }
@@ -184,30 +203,97 @@ fn storage_file_path() -> PathBuf {
     PathBuf::from("tailorbird_data.json")
 }
 
-pub fn load_stored_data_from_path(path: &Path) -> AppData {
-    let display_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    println!("[Tailorbird Storage] Checking app data file at: {:?}", display_path);
+fn backup_corrupt_file(path: &Path) -> Option<PathBuf> {
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let file_name = path.file_name()?;
+    let mut backup_name = file_name.to_os_string();
+    backup_name.push(format!(".corrupt.{}", ts));
+    let mut backup_path = path.with_file_name(backup_name);
 
-    if path.exists() {
-        match fs::read_to_string(path) {
-            Ok(content) => match serde_json::from_str::<AppData>(&content) {
-                Ok(data) => {
-                    println!(
-                        "[Tailorbird Storage] Loaded data successfully: {} history entries, {} special fields, {} prospects.",
-                        data.work_history.len(),
-                        data.special_fields.len(),
-                        data.prospects.len()
-                    );
-                    return data;
-                }
-                Err(err) => eprintln!("[Tailorbird Storage] Error parsing JSON from {:?}: {}", path, err),
-            },
-            Err(err) => eprintln!("[Tailorbird Storage] Error reading file {:?}: {}", path, err),
-        }
-    } else {
-        println!("[Tailorbird Storage] No data file found at {:?}. Will create on save.", display_path);
+    // Avoid overwriting an existing backup created in the same second
+    if backup_path.exists() {
+        let seq = TMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let mut unique_name = file_name.to_os_string();
+        unique_name.push(format!(".corrupt.{}.{}", ts, seq));
+        backup_path = path.with_file_name(unique_name);
     }
-    AppData::default()
+
+    match fs::copy(path, &backup_path) {
+        Ok(_) => Some(backup_path),
+        Err(err) => {
+            eprintln!(
+                "[Tailorbird Storage] Failed to back up corrupt file {:?} to {:?}: {}",
+                path, backup_path, err
+            );
+            None
+        }
+    }
+}
+
+/// Attempts to load `AppData` from `path`.
+/// If the file does not exist, returns `Ok(AppData::default())`.
+/// If the file exists but contains corrupt JSON, backs up the corrupt file to
+/// `<filename>.corrupt.<timestamp>`, logs an error, and returns `Err(...)`.
+pub fn try_load_stored_data_from_path(path: &Path) -> Result<AppData, String> {
+    let display_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    println!(
+        "[Tailorbird Storage] Checking app data file at: {:?}",
+        display_path
+    );
+
+    if !path.exists() {
+        println!(
+            "[Tailorbird Storage] No data file found at {:?}. Will create on save.",
+            display_path
+        );
+        return Ok(AppData::default());
+    }
+
+    let content = fs::read_to_string(path).map_err(|err| {
+        eprintln!("[Tailorbird Storage] Error reading file {:?}: {}", path, err);
+        format!("Error reading file {:?}: {}", path, err)
+    })?;
+
+    match serde_json::from_str::<AppData>(&content) {
+        Ok(data) => {
+            println!(
+                "[Tailorbird Storage] Loaded data successfully: {} history entries, {} special fields, {} prospects.",
+                data.work_history.len(),
+                data.special_fields.len(),
+                data.prospects.len()
+            );
+            Ok(data)
+        }
+        Err(err) => {
+            let backup_info = match backup_corrupt_file(path) {
+                Some(backup_path) => {
+                    eprintln!(
+                        "[Tailorbird Storage] Error parsing JSON from {:?}: {}. Backed up corrupt file to {:?}",
+                        path, err, backup_path
+                    );
+                    format!(" (backed up to {:?})", backup_path)
+                }
+                None => {
+                    eprintln!(
+                        "[Tailorbird Storage] Error parsing JSON from {:?}: {}",
+                        path, err
+                    );
+                    String::new()
+                }
+            };
+            Err(format!(
+                "Error parsing JSON from {:?}: {}{}",
+                path, err, backup_info
+            ))
+        }
+    }
+}
+
+pub fn load_stored_data_from_path(path: &Path) -> AppData {
+    try_load_stored_data_from_path(path).unwrap_or_default()
 }
 
 pub fn save_stored_data_to_path(data: &AppData, path: &Path) -> Result<(), String> {
@@ -219,16 +305,112 @@ pub fn save_stored_data_to_path(data: &AppData, path: &Path) -> Result<(), Strin
         data.prospects.len()
     );
     let json = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())?;
-    Ok(())
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+
+    let seq = TMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let file_name = path
+        .file_name()
+        .unwrap_or_else(|| std::ffi::OsStr::new("tailorbird_data.json"));
+    let mut tmp_name = file_name.to_os_string();
+    tmp_name.push(format!(".tmp.{}.{}", pid, seq));
+    let tmp_path = path.with_file_name(tmp_name);
+
+    {
+        let mut file = fs::File::create(&tmp_path).map_err(|e| e.to_string())?;
+        file.write_all(json.as_bytes()).map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            e.to_string()
+        })?;
+        file.sync_all().map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            e.to_string()
+        })?;
+    }
+
+    // Rename temp file over destination atomically (with brief retry for transient Windows locks)
+    let mut last_err = None;
+    for attempt in 0..3 {
+        match fs::rename(&tmp_path, path) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < 2 {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+        }
+    }
+
+    let _ = fs::remove_file(&tmp_path);
+    Err(last_err
+        .map(|e| e.to_string())
+        .unwrap_or_else(|| "Failed to rename temporary data file".to_string()))
 }
 
 pub fn load_stored_data() -> AppData {
-    load_stored_data_from_path(&storage_file_path())
+    let mut guard = data_store()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(ref cached) = *guard {
+        return cached.clone();
+    }
+    let path = storage_file_path();
+    let loaded = load_stored_data_from_path(&path);
+    *guard = Some(loaded.clone());
+    loaded
 }
 
 pub fn save_stored_data(data: &AppData) -> Result<(), String> {
-    save_stored_data_to_path(data, &storage_file_path())
+    let mut guard = data_store()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let path = storage_file_path();
+    save_stored_data_to_path(data, &path)?;
+    *guard = Some(data.clone());
+    Ok(())
+}
+
+/// Atomically loads, mutates, and saves `AppData` while holding the global persistence mutex.
+#[allow(dead_code)]
+pub fn update_stored_data<F, R>(f: F) -> Result<R, String>
+where
+    F: FnOnce(&mut AppData) -> R,
+{
+    try_update_stored_data(|data| Ok((f(data), true)))
+}
+
+/// Atomically loads, runs a fallible mutation, and conditionally saves `AppData` while holding
+/// the global persistence mutex. The closure returns `Ok((result, should_save))`.
+pub fn try_update_stored_data<F, R>(f: F) -> Result<R, String>
+where
+    F: FnOnce(&mut AppData) -> Result<(R, bool), String>,
+{
+    let mut guard = data_store()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let path = storage_file_path();
+    let current = match *guard {
+        Some(ref cached) => cached.clone(),
+        None => {
+            let loaded = load_stored_data_from_path(&path);
+            *guard = Some(loaded.clone());
+            loaded
+        }
+    };
+
+    let mut next = current;
+    let (result, should_save) = f(&mut next)?;
+    if should_save {
+        save_stored_data_to_path(&next, &path)?;
+        *guard = Some(next);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -374,5 +556,115 @@ mod tests {
 
         // Clean up
         let _ = fs::remove_file(&test_file);
+    }
+
+    #[test]
+    fn test_corrupt_json_creates_backup_and_returns_error() {
+        let unique_dir = std::env::temp_dir().join(format!(
+            "tailorbird_corrupt_test_{}_{}",
+            std::process::id(),
+            TMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&unique_dir).expect("Should create temp test dir");
+        let test_file = unique_dir.join("tailorbird_data.json");
+        let corrupt_content = "{ \"candidateProfile\": { \"fullName\": \"Robin Featherstone\" BROKEN";
+        fs::write(&test_file, corrupt_content).expect("Should write corrupt file");
+
+        let res = try_load_stored_data_from_path(&test_file);
+        assert!(res.is_err(), "Corrupt JSON should return Err");
+
+        // Verify original file is untouched
+        assert_eq!(
+            fs::read_to_string(&test_file).expect("Original file should still exist"),
+            corrupt_content
+        );
+
+        // Verify backup file exists with .corrupt. prefix and identical content
+        let backups: Vec<PathBuf> = fs::read_dir(&unique_dir)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.starts_with("tailorbird_data.json.corrupt."))
+                    .unwrap_or(false)
+            })
+            .collect();
+        assert_eq!(backups.len(), 1, "Exactly one corrupt backup file should exist");
+        assert_eq!(
+            fs::read_to_string(&backups[0]).expect("Backup should be readable"),
+            corrupt_content
+        );
+
+        let _ = fs::remove_dir_all(&unique_dir);
+    }
+
+    #[test]
+    fn test_atomic_save_overwrites_existing_and_cleans_temp_files() {
+        let unique_dir = std::env::temp_dir().join(format!(
+            "tailorbird_atomic_test_{}_{}",
+            std::process::id(),
+            TMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&unique_dir).expect("Should create temp test dir");
+        let test_file = unique_dir.join("tailorbird_data.json");
+
+        let first = AppData {
+            candidate_profile: Some(CandidateProfile {
+                full_name: "Finley Sparrow".to_string(),
+                email: "nest@aviary.example".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        save_stored_data_to_path(&first, &test_file).expect("Initial atomic save should succeed");
+
+        let second = AppData {
+            candidate_profile: Some(CandidateProfile {
+                full_name: "Wren Macaw".to_string(),
+                email: "robin@maplegrove.dev".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        save_stored_data_to_path(&second, &test_file).expect("Overwrite atomic save should succeed");
+
+        let loaded = try_load_stored_data_from_path(&test_file).expect("Reload should succeed");
+        assert_eq!(
+            loaded.candidate_profile.as_ref().unwrap().full_name,
+            "Wren Macaw"
+        );
+
+        // Ensure no lingering .tmp files remain
+        let leftover_tmps: Vec<PathBuf> = fs::read_dir(&unique_dir)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.contains(".tmp."))
+                    .unwrap_or(false)
+            })
+            .collect();
+        assert!(leftover_tmps.is_empty(), "No temp files should remain after atomic save");
+
+        let _ = fs::remove_dir_all(&unique_dir);
+    }
+
+    #[test]
+    fn test_resolve_linux_config_dir_empty_xdg_falls_back_to_home() {
+        assert_eq!(
+            resolve_linux_config_dir(Some(""), Some("/home/robin")),
+            Some(PathBuf::from("/home/robin").join(".config").join("tailorbird"))
+        );
+        assert_eq!(
+            resolve_linux_config_dir(Some("   \t  "), Some("/home/robin")),
+            Some(PathBuf::from("/home/robin").join(".config").join("tailorbird"))
+        );
+        assert_eq!(
+            resolve_linux_config_dir(Some("/custom/xdg"), Some("/home/robin")),
+            Some(PathBuf::from("/custom/xdg").join("tailorbird"))
+        );
+        assert_eq!(resolve_linux_config_dir(Some(""), Some("  ")), None);
     }
 }

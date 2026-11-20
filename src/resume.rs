@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
+use std::io::Read;
 use std::path::Path;
+use std::time::Duration;
+
+const MAX_RESUME_FETCH_BYTES: u64 = 10 * 1024 * 1024; // 10 MB
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +16,24 @@ pub struct WorkHistoryEntry {
     pub summary: String,
 }
 
+fn resolve_resume_fetch_url(trimmed: &str) -> String {
+    if trimmed.contains("docs.google.com/document/d/") {
+        // Convert to Google Docs TXT export endpoint
+        // https://docs.google.com/document/d/{DOC_ID}/... -> https://docs.google.com/document/d/{DOC_ID}/export?format=txt
+        let parts: Vec<&str> = trimmed.split("/d/").collect();
+        if parts.len() > 1 {
+            let doc_id = parts[1].split(['/', '?', '#']).next().unwrap_or("");
+            if !doc_id.is_empty() {
+                return format!(
+                    "https://docs.google.com/document/d/{}/export?format=txt",
+                    doc_id
+                );
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
 /// Reads resume text from either a local file (.pdf, .txt, .md) or a public Google Doc URL.
 pub fn load_resume_text(source: &str) -> Result<String, String> {
     let trimmed = source.trim();
@@ -20,27 +42,25 @@ pub fn load_resume_text(source: &str) -> Result<String, String> {
     }
 
     if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        let export_url = if trimmed.contains("docs.google.com/document/d/") {
-            // Convert to Google Docs TXT export endpoint
-            // https://docs.google.com/document/d/{DOC_ID}/... -> https://docs.google.com/document/d/{DOC_ID}/export?format=txt
-            let parts: Vec<&str> = trimmed.split("/d/").collect();
-            if parts.len() > 1 {
-                let doc_id = parts[1].split('/').next().unwrap_or("");
-                if !doc_id.is_empty() {
-                    format!("https://docs.google.com/document/d/{}/export?format=txt", doc_id)
-                } else {
-                    trimmed.to_string()
-                }
-            } else {
-                trimmed.to_string()
-            }
-        } else {
-            trimmed.to_string()
-        };
+        let export_url = resolve_resume_fetch_url(trimmed);
+        let agent = ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(15))
+            .build();
 
-        match ureq::get(&export_url).call() {
+        match agent.get(&export_url).call() {
             Ok(resp) => {
-                resp.into_string().map_err(|e| format!("Failed to read response text: {}", e))
+                let mut buf = Vec::new();
+                resp.into_reader()
+                    .take(MAX_RESUME_FETCH_BYTES + 1)
+                    .read_to_end(&mut buf)
+                    .map_err(|e| format!("Failed to read response text: {}", e))?;
+                if (buf.len() as u64) > MAX_RESUME_FETCH_BYTES {
+                    return Err(
+                        "Remote document exceeds maximum allowed size of 10 MB.".to_string()
+                    );
+                }
+                String::from_utf8(buf)
+                    .map_err(|e| format!("Remote document is not valid UTF-8: {}", e))
             }
             Err(e) => Err(format!("Failed to fetch public document from URL: {}", e)),
         }
@@ -110,14 +130,36 @@ fn is_bullet_line(line: &str) -> bool {
 
 fn clean_bullet(line: &str) -> String {
     let mut s = line.trim();
-    while let Some(first_char) = s.chars().next() {
-        if ['•', '○', '●', '◦', '▪', '▫', '■', '*', '‣', '⁃', '►', '✓', '✔', '·', ' ', '\t'].contains(&first_char) {
-            s = &s[first_char.len_utf8()..];
-        } else if s.starts_with("- ") {
-            s = &s[2..];
-        } else {
-            break;
+    loop {
+        if let Some(first_char) = s.chars().next() {
+            if [
+                '•', '○', '●', '◦', '▪', '▫', '■', '*', '‣', '⁃', '►', '✓', '✔', '·', '–', '—',
+                ' ', '\t',
+            ]
+            .contains(&first_char)
+            {
+                s = &s[first_char.len_utf8()..];
+                continue;
+            }
         }
+        if s.starts_with('-') {
+            let after = s.trim_start_matches('-');
+            if after.starts_with(' ') || after.starts_with('\t') {
+                s = after.trim_start();
+                continue;
+            }
+        }
+        if let Some(first_ch) = s.chars().next() {
+            if first_ch.is_ascii_digit() {
+                let rest = s.trim_start_matches(|c: char| c.is_ascii_digit());
+                if let Some(stripped) = rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") "))
+                {
+                    s = stripped;
+                    continue;
+                }
+            }
+        }
+        break;
     }
     repair_ligatures(s.trim())
 }
@@ -198,7 +240,7 @@ fn has_date_pattern(line: &str) -> bool {
     if has_present && (has_yr || has_mo) {
         return true;
     }
-    if has_yr && (has_mo || lower.contains('-') || lower.contains('–') || lower.contains('—') || lower.contains("to")) {
+    if has_yr && (has_mo || lower.contains('-') || lower.contains('–') || lower.contains('—') || lower.contains(" to ")) {
         return true;
     }
     false
@@ -264,7 +306,11 @@ fn parse_line_with_date(line: &str) -> (Vec<String>, String) {
 }
 
 fn split_role_company(s: &str) -> (String, String) {
-    if let Some(idx) = s.to_lowercase().find(" at ") {
+    if let Some(idx) = s
+        .as_bytes()
+        .windows(4)
+        .position(|w| w.eq_ignore_ascii_case(b" at "))
+    {
         let role = s[..idx].trim().to_string();
         let company = s[idx + 4..].trim().to_string();
         return (role, company);
@@ -464,6 +510,16 @@ pub fn parse_work_history(text: &str) -> Vec<WorkHistoryEntry> {
 }
 
 fn parse_date_range(dates: &str) -> (String, String) {
+    if let Some(idx) = dates
+        .as_bytes()
+        .windows(4)
+        .position(|w| w.eq_ignore_ascii_case(b" to "))
+    {
+        return (
+            dates[..idx].trim().to_string(),
+            dates[idx + 4..].trim().to_string(),
+        );
+    }
     let parts: Vec<&str> = dates.split(&['-', '–', '—'][..]).collect();
     if parts.len() >= 2 {
         (parts[0].trim().to_string(), parts[1].trim().to_string())
@@ -577,6 +633,60 @@ Senior Software Developer | Canopy Solutions | August 2020 – Present
         assert_eq!(entry.end_date, "Present");
         assert!(entry.summary.contains("Improved Lighthouse scores"));
         assert!(entry.summary.contains("financial calculators"));
+    }
+
+    #[test]
+    fn test_split_role_company_unicode_case_expansion_no_panic() {
+        // Turkish dotted capital 'İ' (U+0130, 2 UTF-8 bytes) expands to 3 bytes on to_lowercase(),
+        // which previously panicked when slicing the original string at the lowercased index.
+        let (role, company) = split_role_company("İntern Nest Architect AT Wren Industries");
+        assert_eq!(role, "İntern Nest Architect");
+        assert_eq!(company, "Wren Industries");
+
+        let (role2, company2) = split_role_company("Señor Canopy Lead at Peckwell Labs");
+        assert_eq!(role2, "Señor Canopy Lead");
+        assert_eq!(company2, "Peckwell Labs");
+    }
+
+    #[test]
+    fn test_resolve_google_docs_url_with_query_and_fragment() {
+        assert_eq!(
+            resolve_resume_fetch_url("https://docs.google.com/document/d/ABC123_xyz?usp=sharing"),
+            "https://docs.google.com/document/d/ABC123_xyz/export?format=txt"
+        );
+        assert_eq!(
+            resolve_resume_fetch_url("https://docs.google.com/document/d/DOC_999#heading=h.123"),
+            "https://docs.google.com/document/d/DOC_999/export?format=txt"
+        );
+        assert_eq!(
+            resolve_resume_fetch_url("https://docs.google.com/document/d/DOC_888/edit?usp=sharing"),
+            "https://docs.google.com/document/d/DOC_888/export?format=txt"
+        );
+    }
+
+    #[test]
+    fn test_clean_bullet_strips_dashes_and_numbered_lists() {
+        assert_eq!(clean_bullet("– Built wind-resistant canopy perches"), "Built wind-resistant canopy perches");
+        assert_eq!(clean_bullet("— Optimized seed foraging routes"), "Optimized seed foraging routes");
+        assert_eq!(clean_bullet("1. Designed interlocking twig joints"), "Designed interlocking twig joints");
+        assert_eq!(clean_bullet("2) Led flock migration telemetry"), "Led flock migration telemetry");
+        assert_eq!(clean_bullet("-  Maintained aviary safety metrics"), "Maintained aviary safety metrics");
+    }
+
+    #[test]
+    fn test_to_date_range_and_no_false_positive_on_toronto() {
+        // "Toronto" contains "to" as a substring, NOT as a date range separator
+        assert!(!has_date_pattern("Canopy Operations Reserve, Toronto 2024"));
+        assert!(has_date_pattern("2021 to 2024"));
+        assert!(has_date_pattern("Senior Nest Architect | Wren Industries | 2021 to 2024"));
+
+        let (start, end) = parse_date_range("Jan 2021 to Dec 2024");
+        assert_eq!(start, "Jan 2021");
+        assert_eq!(end, "Dec 2024");
+
+        let (start2, end2) = parse_date_range("2020 TO Present");
+        assert_eq!(start2, "2020");
+        assert_eq!(end2, "Present");
     }
 }
 

@@ -351,6 +351,7 @@ pub enum AppEvent {
     LeftPaneIpc { msg: Box<IpcMessage> },
     NavigateActiveTab { url: String },
     RunSearch { query: String },
+    #[cfg(target_os = "windows")]
     SetLeftWidth { width: f64 },
     ScrapeCurrentPage,
     ResumeImported { result: Result<Vec<WorkHistoryEntry>, String> },

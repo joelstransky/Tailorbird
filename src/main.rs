@@ -1122,6 +1122,7 @@ impl AppState {
                 self.sync_toolbar_tabs();
             }
             AppEvent::RunSearch { query } => self.handle_run_search(window, query),
+            #[cfg(target_os = "windows")]
             AppEvent::SetLeftWidth { width } => self.update_layout(Some(width)),
             AppEvent::Back => {
                 if let Some(tab) = self.tabs.iter().find(|t| t.id == self.active_tab_id) {

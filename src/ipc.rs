@@ -475,8 +475,10 @@ pub enum IpcMessage {
     TabFaviconDetected { favicon: String },
     #[serde(rename = "SET_MCP_ENABLED")]
     SetMcpEnabled { enabled: bool },
-    #[serde(rename = "MCP_UNDO")]
-    McpUndo,
+    #[serde(rename = "MCP_REVERT_ITEM")]
+    McpRevertItem { scope: String, key: String },
+    #[serde(rename = "MCP_ACCEPT_ITEM")]
+    McpAcceptItem { scope: String, key: String },
 }
 
 pub fn can_access_hitlist(tab_url: Option<&str>) -> bool {
@@ -792,5 +794,28 @@ mod tests {
             company: "Wren Industries".to_string(),
         })
         .is_none());
+    }
+
+    #[test]
+    fn test_ipc_message_deserialization_mcp_revert_and_accept() {
+        let rev_json = r#"{"action": "MCP_REVERT_ITEM", "scope": "profile", "key": "role"}"#;
+        let rev_msg: IpcMessage = serde_json::from_str(rev_json).expect("Deserialize MCP_REVERT_ITEM");
+        match rev_msg {
+            IpcMessage::McpRevertItem { scope, key } => {
+                assert_eq!(scope, "profile");
+                assert_eq!(key, "role");
+            }
+            _ => panic!("Expected McpRevertItem"),
+        }
+
+        let acc_json = r#"{"action": "MCP_ACCEPT_ITEM", "scope": "outreach", "key": "target-1"}"#;
+        let acc_msg: IpcMessage = serde_json::from_str(acc_json).expect("Deserialize MCP_ACCEPT_ITEM");
+        match acc_msg {
+            IpcMessage::McpAcceptItem { scope, key } => {
+                assert_eq!(scope, "outreach");
+                assert_eq!(key, "target-1");
+            }
+            _ => panic!("Expected McpAcceptItem"),
+        }
     }
 }

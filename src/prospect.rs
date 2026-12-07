@@ -16,7 +16,7 @@ fn data_store() -> &'static Mutex<Option<AppData>> {
     DATA_STORE.get_or_init(|| Mutex::new(None))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Prospect {
     pub id: String,
@@ -56,7 +56,7 @@ pub struct SearchCriteria {
     pub icims: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SpecialField {
     #[serde(default)]
@@ -67,7 +67,7 @@ pub struct SpecialField {
     pub content: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HitListContact {
     #[serde(default)]
@@ -84,7 +84,7 @@ pub struct HitListContact {
     pub github_url: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HitListTarget {
     #[serde(default)]
@@ -109,6 +109,31 @@ pub struct HitListTarget {
     pub date_added: String,
     #[serde(default)]
     pub last_contacted: String,
+}
+
+/// Persistent single-step pre-MCP baselines for fields and items last touched or created by MCP.
+/// `None` for collection items indicates the item was newly created by MCP (reverting deletes it).
+/// `Some(prev)` indicates an existing item was modified by MCP (reverting restores `prev`).
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct McpReverts {
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub profile: std::collections::HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub special_fields: std::collections::HashMap<String, Option<SpecialField>>,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub prospects: std::collections::HashMap<String, Option<Prospect>>,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub outreach: std::collections::HashMap<String, Option<HitListTarget>>,
+}
+
+impl McpReverts {
+    pub fn is_empty(&self) -> bool {
+        self.profile.is_empty()
+            && self.special_fields.is_empty()
+            && self.prospects.is_empty()
+            && self.outreach.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -136,6 +161,226 @@ pub struct AppData {
     pub hit_list: Vec<HitListTarget>,
     #[serde(default)]
     pub primary_color: Option<String>,
+    #[serde(default, skip_serializing_if = "McpReverts::is_empty")]
+    pub mcp_reverts: McpReverts,
+}
+
+impl AppData {
+    pub fn record_profile_revert(&mut self, field: &str, previous: String, current: &str) {
+        if previous == current {
+            return;
+        }
+        let baseline = self
+            .mcp_reverts
+            .profile
+            .entry(field.to_string())
+            .or_insert(previous);
+        if baseline == current {
+            self.mcp_reverts.profile.remove(field);
+        }
+    }
+
+    pub fn record_special_field_revert(
+        &mut self,
+        id: &str,
+        previous: Option<SpecialField>,
+        current: &SpecialField,
+    ) {
+        if previous.as_ref() == Some(current) {
+            return;
+        }
+        let baseline = self
+            .mcp_reverts
+            .special_fields
+            .entry(id.to_string())
+            .or_insert(previous);
+        if baseline.as_ref() == Some(current) {
+            self.mcp_reverts.special_fields.remove(id);
+        }
+    }
+
+    pub fn record_prospect_revert(
+        &mut self,
+        id: &str,
+        previous: Option<Prospect>,
+        current: &Prospect,
+    ) {
+        if previous.as_ref() == Some(current) {
+            return;
+        }
+        let baseline = self
+            .mcp_reverts
+            .prospects
+            .entry(id.to_string())
+            .or_insert(previous);
+        if baseline.as_ref() == Some(current) {
+            self.mcp_reverts.prospects.remove(id);
+        }
+    }
+
+    pub fn record_outreach_revert(
+        &mut self,
+        id: &str,
+        previous: Option<HitListTarget>,
+        current: &HitListTarget,
+    ) {
+        if previous.as_ref() == Some(current) {
+            return;
+        }
+        let baseline = self
+            .mcp_reverts
+            .outreach
+            .entry(id.to_string())
+            .or_insert(previous);
+        if baseline.as_ref() == Some(current) {
+            self.mcp_reverts.outreach.remove(id);
+        }
+    }
+
+    pub fn accept_mcp_item(&mut self, scope: &str, key: &str) -> bool {
+        match scope {
+            "profile" => self.mcp_reverts.profile.remove(key).is_some(),
+            "special_fields" | "specialFields" => {
+                self.mcp_reverts.special_fields.remove(key).is_some()
+            }
+            "prospects" => self.mcp_reverts.prospects.remove(key).is_some(),
+            "outreach" => self.mcp_reverts.outreach.remove(key).is_some(),
+            _ => false,
+        }
+    }
+
+    pub fn revert_mcp_item(&mut self, scope: &str, key: &str) -> Option<String> {
+        match scope {
+            "profile" => {
+                let prev = self.mcp_reverts.profile.remove(key)?;
+                let profile = self
+                    .candidate_profile
+                    .get_or_insert_with(CandidateProfile::default);
+                match key {
+                    "fullName" => profile.full_name = prev,
+                    "role" => profile.role = prev,
+                    "pronouns" => profile.pronouns = prev,
+                    "email" => profile.email = prev,
+                    "phone" => profile.phone = prev,
+                    "location" => profile.location = prev,
+                    "currentCompany" => profile.current_company = prev,
+                    "linkedin" => profile.linkedin = prev,
+                    "github" => profile.github = prev,
+                    "portfolioUrl" => profile.portfolio_url = prev,
+                    "experienceYears" => profile.experience_years = prev,
+                    "salaryMin" => profile.salary_min = prev,
+                    "salaryMax" => profile.salary_max = prev,
+                    "gender" => profile.gender = prev,
+                    "race" => profile.race = prev,
+                    "veteranStatus" => profile.veteran_status = prev,
+                    "disabilityStatus" => profile.disability_status = prev,
+                    "resumePath" => {
+                        profile.resume_path = prev.clone();
+                        self.resume_source = prev;
+                    }
+                    "coverLetterPath" => {
+                        profile.cover_letter_path = prev.clone();
+                        self.cover_letter_source = prev;
+                    }
+                    _ => return None,
+                }
+                Some(format!("Reverted profile field: {}", key))
+            }
+            "special_fields" | "specialFields" => {
+                let prev_opt = self.mcp_reverts.special_fields.remove(key)?;
+                let label = match prev_opt {
+                    None => {
+                        let removed_label = self
+                            .special_fields
+                            .iter()
+                            .find(|f| f.id == key)
+                            .map(|f| f.label.clone())
+                            .unwrap_or_else(|| key.to_string());
+                        self.special_fields.retain(|f| f.id != key);
+                        format!("Removed MCP snippet: {}", removed_label)
+                    }
+                    Some(prev) => {
+                        let lbl = prev.label.clone();
+                        if let Some(existing) =
+                            self.special_fields.iter_mut().find(|f| f.id == key)
+                        {
+                            *existing = prev;
+                        } else {
+                            self.special_fields.push(prev);
+                        }
+                        format!("Reverted snippet: {}", lbl)
+                    }
+                };
+                if let Some(ref mut prof) = self.candidate_profile {
+                    prof.special_fields = self.special_fields.clone();
+                }
+                Some(label)
+            }
+            "prospects" => {
+                let prev_opt = self.mcp_reverts.prospects.remove(key)?;
+                let label = match prev_opt {
+                    None => {
+                        let removed_name = self
+                            .prospects
+                            .iter()
+                            .find(|p| p.id == key)
+                            .map(|p| p.company.clone())
+                            .unwrap_or_else(|| key.to_string());
+                        self.prospects.retain(|p| p.id != key);
+                        format!("Removed MCP prospect: {}", removed_name)
+                    }
+                    Some(prev) => {
+                        let name = prev.company.clone();
+                        if let Some(existing) = self.prospects.iter_mut().find(|p| p.id == key) {
+                            *existing = prev;
+                        } else {
+                            self.prospects.insert(0, prev);
+                        }
+                        format!("Reverted prospect: {}", name)
+                    }
+                };
+                Some(label)
+            }
+            "outreach" => {
+                let prev_opt = self.mcp_reverts.outreach.remove(key)?;
+                let label = match prev_opt {
+                    None => {
+                        let removed_name = self
+                            .hit_list
+                            .iter()
+                            .find(|t| t.id == key)
+                            .map(|t| t.company_name.clone())
+                            .unwrap_or_else(|| key.to_string());
+                        self.hit_list.retain(|t| t.id != key);
+                        format!("Removed MCP outreach card: {}", removed_name)
+                    }
+                    Some(prev) => {
+                        let name = prev.company_name.clone();
+                        if let Some(existing) = self.hit_list.iter_mut().find(|t| t.id == key) {
+                            *existing = prev;
+                        } else {
+                            self.hit_list.insert(0, prev);
+                        }
+                        format!("Reverted outreach card: {}", name)
+                    }
+                };
+                Some(label)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn prune_orphaned_mcp_reverts(&mut self) {
+        self.mcp_reverts
+            .special_fields
+            .retain(|id, _| self.special_fields.iter().any(|f| &f.id == id));
+        self.mcp_reverts
+            .prospects
+            .retain(|id, _| self.prospects.iter().any(|p| &p.id == id));
+        self.mcp_reverts
+            .outreach
+            .retain(|id, _| self.hit_list.iter().any(|t| &t.id == id));
+    }
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -364,16 +609,6 @@ pub fn load_stored_data() -> AppData {
     let loaded = load_stored_data_from_path(&path);
     *guard = Some(loaded.clone());
     loaded
-}
-
-pub fn save_stored_data(data: &AppData) -> Result<(), String> {
-    let mut guard = data_store()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let path = storage_file_path();
-    save_stored_data_to_path(data, &path)?;
-    *guard = Some(data.clone());
-    Ok(())
 }
 
 /// Atomically loads, mutates, and saves `AppData` while holding the global persistence mutex.
@@ -665,5 +900,38 @@ mod tests {
             Some(PathBuf::from("/custom/xdg").join("tailorbird"))
         );
         assert_eq!(resolve_linux_config_dir(Some(""), Some("  ")), None);
+    }
+
+    #[test]
+    fn test_mcp_reverts_persistence_and_skip_when_empty() {
+        let empty = AppData::default();
+        let empty_json = serde_json::to_string(&empty).expect("Serialize default AppData");
+        assert!(
+            !empty_json.contains("mcpReverts"),
+            "Empty mcpReverts should be omitted from JSON"
+        );
+
+        let mut data = AppData::default();
+        data.record_profile_revert("role", "Leaf Engineer".to_string(), "Senior Nest Architect");
+        let prospect = Prospect {
+            id: "p-1".to_string(),
+            company: "Wren Industries".to_string(),
+            job_title: "Canopy Lead".to_string(),
+            url: "https://aviary.network/jobs/1".to_string(),
+            status: "Interested".to_string(),
+            date_added: "2026-12-06".to_string(),
+            notes: String::new(),
+        };
+        data.prospects.push(prospect.clone());
+        data.record_prospect_revert("p-1", None, &prospect);
+
+        let serialized = serde_json::to_string(&data).expect("Serialize AppData with reverts");
+        assert!(serialized.contains("\"mcpReverts\""));
+        let reloaded: AppData = serde_json::from_str(&serialized).expect("Reload AppData");
+        assert_eq!(
+            reloaded.mcp_reverts.profile.get("role").map(String::as_str),
+            Some("Leaf Engineer")
+        );
+        assert_eq!(reloaded.mcp_reverts.prospects.get("p-1"), Some(&None));
     }
 }

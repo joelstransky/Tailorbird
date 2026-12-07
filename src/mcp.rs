@@ -17,7 +17,6 @@ use crate::prospect::{
 use crate::resume::WorkHistoryEntry;
 
 pub const DEFAULT_MCP_PORT: u16 = 42427;
-const MAX_UNDO_STACK: usize = 25;
 const MAX_ACTIVE_CONNECTIONS: usize = 32;
 const MAX_HEADER_COUNT: usize = 64;
 const MAX_HEADER_LINE_BYTES: usize = 8192;
@@ -93,27 +92,16 @@ struct ServerSession {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct McpUndoSnapshot {
-    pub action_label: String,
-    pub timestamp: u64,
-    pub data: AppData,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct McpUiStatus {
     pub enabled: bool,
     pub port: u16,
     pub endpoint: String,
-    pub undo_count: usize,
-    pub last_undo_label: Option<String>,
     pub last_action: Option<String>,
 }
 
 pub struct McpManager {
     enabled: Arc<AtomicBool>,
     port: u16,
-    undo_stack: Arc<Mutex<Vec<McpUndoSnapshot>>>,
     last_action: Arc<Mutex<Option<String>>>,
     server_session: Mutex<Option<ServerSession>>,
     active_connections: Arc<AtomicUsize>,
@@ -126,7 +114,6 @@ impl McpManager {
         Self {
             enabled: Arc::new(AtomicBool::new(false)),
             port,
-            undo_stack: Arc::new(Mutex::new(Vec::new())),
             last_action: Arc::new(Mutex::new(None)),
             server_session: Mutex::new(None),
             active_connections: Arc::new(AtomicUsize::new(0)),
@@ -137,16 +124,14 @@ impl McpManager {
         self.enabled.load(Ordering::SeqCst)
     }
 
+    pub fn set_last_action(&self, action: impl Into<String>) {
+        if let Ok(mut last) = self.last_action.lock() {
+            *last = Some(action.into());
+        }
+    }
+
     pub fn status(&self) -> McpUiStatus {
         let enabled = self.is_enabled();
-        let (undo_count, last_undo_label) = if let Ok(guard) = self.undo_stack.lock() {
-            (
-                guard.len(),
-                guard.last().map(|s| s.action_label.clone()),
-            )
-        } else {
-            (0, None)
-        };
         let last_action = self
             .last_action
             .lock()
@@ -157,47 +142,8 @@ impl McpManager {
             enabled,
             port: self.port,
             endpoint: format!("http://127.0.0.1:{}/mcp", self.port),
-            undo_count,
-            last_undo_label,
             last_action,
         }
-    }
-
-    #[cfg(test)]
-    pub fn push_snapshot(&self, label: impl Into<String>, data: &AppData) {
-        let label_str = label.into();
-        let now_secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-
-        if let Ok(mut stack) = self.undo_stack.lock() {
-            if stack.len() >= MAX_UNDO_STACK {
-                stack.remove(0);
-            }
-            stack.push(McpUndoSnapshot {
-                action_label: label_str.clone(),
-                timestamp: now_secs,
-                data: data.clone(),
-            });
-        }
-        if let Ok(mut last) = self.last_action.lock() {
-            *last = Some(label_str);
-        }
-    }
-
-    pub fn pop_undo(&self) -> Option<McpUndoSnapshot> {
-        let popped = if let Ok(mut stack) = self.undo_stack.lock() {
-            stack.pop()
-        } else {
-            None
-        };
-        if let Some(ref snap) = popped {
-            if let Ok(mut last) = self.last_action.lock() {
-                *last = Some(format!("Reverted: {}", snap.action_label));
-            }
-        }
-        popped
     }
 
     pub fn set_enabled<F>(&self, enable: bool, on_change: F)
@@ -227,7 +173,6 @@ impl McpManager {
             let enabled_flag = self.enabled.clone();
             let stop_flag = session_stop.clone();
             let port = self.port;
-            let undo_stack = self.undo_stack.clone();
             let last_action = self.last_action.clone();
             let active_connections = self.active_connections.clone();
             let on_change = Arc::new(on_change);
@@ -285,7 +230,6 @@ impl McpManager {
                                 continue;
                             };
 
-                            let undo_clone = undo_stack.clone();
                             let last_clone = last_action.clone();
                             let cb_clone = on_change.clone();
                             let enabled_clone = enabled_flag.clone();
@@ -297,7 +241,6 @@ impl McpManager {
                                     port,
                                     &enabled_clone,
                                     &stop_clone,
-                                    &undo_clone,
                                     &last_clone,
                                     &*cb_clone,
                                 );
@@ -401,7 +344,6 @@ fn handle_http_connection<F>(
     port: u16,
     enabled: &Arc<AtomicBool>,
     stop_flag: &Arc<AtomicBool>,
-    undo_stack: &Arc<Mutex<Vec<McpUndoSnapshot>>>,
     last_action: &Arc<Mutex<Option<String>>>,
     on_change: &F,
 ) where
@@ -651,7 +593,7 @@ fn handle_http_connection<F>(
     if let Some(arr) = parsed.as_array() {
         let mut responses = Vec::new();
         for item in arr {
-            if let Some(resp) = process_jsonrpc_message(item, undo_stack, last_action, on_change) {
+            if let Some(resp) = process_jsonrpc_message(item, last_action, on_change) {
                 responses.push(resp);
             }
         }
@@ -661,7 +603,7 @@ fn handle_http_connection<F>(
             let out = Value::Array(responses).to_string();
             let _ = write_http_response(&mut stream, 200, "application/json", &out);
         }
-    } else if let Some(resp) = process_jsonrpc_message(&parsed, undo_stack, last_action, on_change)
+    } else if let Some(resp) = process_jsonrpc_message(&parsed, last_action, on_change)
     {
         let _ = write_http_response(&mut stream, 200, "application/json", &resp.to_string());
     } else {
@@ -709,7 +651,6 @@ fn write_http_response(
 
 fn process_jsonrpc_message<F>(
     req: &Value,
-    undo_stack: &Arc<Mutex<Vec<McpUndoSnapshot>>>,
     last_action: &Arc<Mutex<Option<String>>>,
     on_change: &F,
 ) -> Option<Value>
@@ -763,17 +704,12 @@ where
             let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
 
-            let mut pre_write_snapshot: Option<(String, AppData)> = None;
             let mut tool_error = false;
 
             let update_res = try_update_stored_data(|current_data| {
-                let pre_write_clone = current_data.clone();
                 match execute_mcp_tool(tool_name, &args, current_data) {
                     Ok(exec_out) => {
                         let should_save = exec_out.write_label.is_some();
-                        if let Some(ref label) = exec_out.write_label {
-                            pre_write_snapshot = Some((label.clone(), pre_write_clone));
-                        }
                         Ok((exec_out, should_save))
                     }
                     Err(err_msg) => {
@@ -785,26 +721,11 @@ where
 
             match update_res {
                 Ok(exec_out) => {
-                    // Push undo snapshot ONLY AFTER atomic save succeeded
-                    if let Some((snapshot_label, pre_write_clone)) = pre_write_snapshot {
-                        let now_secs = SystemTime::now()
-                            .duration_since(UNIX_EPOCH)
-                            .map(|d| d.as_secs())
-                            .unwrap_or(0);
-                        if let Ok(mut stack) = undo_stack.lock() {
-                            if stack.len() >= MAX_UNDO_STACK {
-                                stack.remove(0);
-                            }
-                            stack.push(McpUndoSnapshot {
-                                action_label: snapshot_label.clone(),
-                                timestamp: now_secs,
-                                data: pre_write_clone,
-                            });
-                        }
+                    if let Some(write_label) = exec_out.write_label {
                         if let Ok(mut last) = last_action.lock() {
-                            *last = Some(snapshot_label.clone());
+                            *last = Some(write_label.clone());
                         }
-                        on_change(snapshot_label);
+                        on_change(write_label);
                     }
 
                     Some(json!({
@@ -953,65 +874,63 @@ pub fn execute_mcp_tool(
 
         "update_candidate_profile" => {
             let mut profile = data.candidate_profile.clone().unwrap_or_default();
+            let mut profile_changes: Vec<(&'static str, String, String)> = Vec::new();
 
-            if let Some(v) = args.get("fullName").and_then(|v| v.as_str()) {
-                profile.full_name = v.trim().to_string();
+            macro_rules! update_profile_field {
+                ($arg_key:literal, $field:expr) => {
+                    if let Some(v) = args.get($arg_key).and_then(|v| v.as_str()) {
+                        let next_val = v.trim().to_string();
+                        if $field != next_val {
+                            let prev_val = std::mem::replace(&mut $field, next_val.clone());
+                            profile_changes.push(($arg_key, prev_val, next_val));
+                        }
+                    }
+                };
             }
-            if let Some(v) = args.get("role").and_then(|v| v.as_str()) {
-                profile.role = v.trim().to_string();
-            }
-            if let Some(v) = args.get("pronouns").and_then(|v| v.as_str()) {
-                profile.pronouns = v.trim().to_string();
-            }
-            if let Some(v) = args.get("email").and_then(|v| v.as_str()) {
-                profile.email = v.trim().to_string();
-            }
-            if let Some(v) = args.get("phone").and_then(|v| v.as_str()) {
-                profile.phone = v.trim().to_string();
-            }
-            if let Some(v) = args.get("location").and_then(|v| v.as_str()) {
-                profile.location = v.trim().to_string();
-            }
-            if let Some(v) = args.get("currentCompany").and_then(|v| v.as_str()) {
-                profile.current_company = v.trim().to_string();
-            }
-            if let Some(v) = args.get("linkedin").and_then(|v| v.as_str()) {
-                profile.linkedin = v.trim().to_string();
-            }
-            if let Some(v) = args.get("github").and_then(|v| v.as_str()) {
-                profile.github = v.trim().to_string();
-            }
-            if let Some(v) = args.get("portfolioUrl").and_then(|v| v.as_str()) {
-                profile.portfolio_url = v.trim().to_string();
-            }
-            if let Some(v) = args.get("experienceYears").and_then(|v| v.as_str()) {
-                profile.experience_years = v.trim().to_string();
-            }
-            if let Some(v) = args.get("salaryMin").and_then(|v| v.as_str()) {
-                profile.salary_min = v.trim().to_string();
-            }
-            if let Some(v) = args.get("salaryMax").and_then(|v| v.as_str()) {
-                profile.salary_max = v.trim().to_string();
-            }
-            if let Some(v) = args.get("gender").and_then(|v| v.as_str()) {
-                profile.gender = v.trim().to_string();
-            }
-            if let Some(v) = args.get("race").and_then(|v| v.as_str()) {
-                profile.race = v.trim().to_string();
-            }
-            if let Some(v) = args.get("veteranStatus").and_then(|v| v.as_str()) {
-                profile.veteran_status = v.trim().to_string();
-            }
-            if let Some(v) = args.get("disabilityStatus").and_then(|v| v.as_str()) {
-                profile.disability_status = v.trim().to_string();
-            }
+
+            update_profile_field!("fullName", profile.full_name);
+            update_profile_field!("role", profile.role);
+            update_profile_field!("pronouns", profile.pronouns);
+            update_profile_field!("email", profile.email);
+            update_profile_field!("phone", profile.phone);
+            update_profile_field!("location", profile.location);
+            update_profile_field!("currentCompany", profile.current_company);
+            update_profile_field!("linkedin", profile.linkedin);
+            update_profile_field!("github", profile.github);
+            update_profile_field!("portfolioUrl", profile.portfolio_url);
+            update_profile_field!("experienceYears", profile.experience_years);
+            update_profile_field!("salaryMin", profile.salary_min);
+            update_profile_field!("salaryMax", profile.salary_max);
+            update_profile_field!("gender", profile.gender);
+            update_profile_field!("race", profile.race);
+            update_profile_field!("veteranStatus", profile.veteran_status);
+            update_profile_field!("disabilityStatus", profile.disability_status);
+
             if let Some(v) = args.get("resumePath").and_then(|v| v.as_str()) {
-                profile.resume_path = v.trim().to_string();
-                data.resume_source = v.trim().to_string();
+                let next_val = v.trim().to_string();
+                let prev_val = if !profile.resume_path.is_empty() {
+                    profile.resume_path.clone()
+                } else {
+                    data.resume_source.clone()
+                };
+                if prev_val != next_val {
+                    profile_changes.push(("resumePath", prev_val, next_val.clone()));
+                }
+                profile.resume_path = next_val.clone();
+                data.resume_source = next_val;
             }
             if let Some(v) = args.get("coverLetterPath").and_then(|v| v.as_str()) {
-                profile.cover_letter_path = v.trim().to_string();
-                data.cover_letter_source = v.trim().to_string();
+                let next_val = v.trim().to_string();
+                let prev_val = if !profile.cover_letter_path.is_empty() {
+                    profile.cover_letter_path.clone()
+                } else {
+                    data.cover_letter_source.clone()
+                };
+                if prev_val != next_val {
+                    profile_changes.push(("coverLetterPath", prev_val, next_val.clone()));
+                }
+                profile.cover_letter_path = next_val.clone();
+                data.cover_letter_source = next_val;
             }
 
             let summary_name = if profile.full_name.is_empty() {
@@ -1020,6 +939,9 @@ pub fn execute_mcp_tool(
                 profile.full_name.clone()
             };
             data.candidate_profile = Some(profile.clone());
+            for (field_key, prev_val, next_val) in profile_changes {
+                data.record_profile_revert(field_key, prev_val, &next_val);
+            }
 
             Ok(ToolExecutionOutput {
                 response_text: format!(
@@ -1140,13 +1062,19 @@ pub fn execute_mcp_tool(
             }
 
             let id_arg = args.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
-            if let Some(existing) = data.special_fields.iter_mut().find(|f| {
+            let (sf_id, prev_sf, next_sf) = if let Some(existing) = data.special_fields.iter_mut().find(|f| {
                 (!id_arg.is_empty() && f.id == id_arg) || f.label.eq_ignore_ascii_case(&label)
             }) {
+                let prev = existing.clone();
+                if existing.id.is_empty() {
+                    existing.id = generate_id("sf");
+                }
                 existing.label = label.clone();
                 existing.content = content;
+                let updated = existing.clone();
+                (updated.id.clone(), Some(prev), updated)
             } else {
-                data.special_fields.push(SpecialField {
+                let new_sf = SpecialField {
                     id: if id_arg.is_empty() {
                         generate_id("sf")
                     } else {
@@ -1154,8 +1082,12 @@ pub fn execute_mcp_tool(
                     },
                     label: label.clone(),
                     content,
-                });
-            }
+                };
+                let id = new_sf.id.clone();
+                data.special_fields.push(new_sf.clone());
+                (id, None, new_sf)
+            };
+            data.record_special_field_revert(&sf_id, prev_sf, &next_sf);
 
             if let Some(ref mut prof) = data.candidate_profile {
                 prof.special_fields = data.special_fields.clone();
@@ -1228,7 +1160,10 @@ pub fn execute_mcp_tool(
 
             let display_company = prospect.company.clone();
             let display_title = prospect.job_title.clone();
+            let prospect_id = prospect.id.clone();
+            let prospect_for_revert = prospect.clone();
             data.prospects.insert(0, prospect);
+            data.record_prospect_revert(&prospect_id, None, &prospect_for_revert);
 
             Ok(ToolExecutionOutput {
                 response_text: format!(
@@ -1278,6 +1213,7 @@ pub fn execute_mcp_tool(
                 "Could not find a matching prospect by id, company, or jobTitle.".to_string()
             })?;
 
+            let prev_prospect = prospect.clone();
             if let Some(raw_status) = args.get("status").and_then(|v| v.as_str()) {
                 prospect.status = normalize_prospect_status(raw_status);
             }
@@ -1295,8 +1231,11 @@ pub fn execute_mcp_tool(
                 }
             }
 
+            let prospect_id = prospect.id.clone();
+            let updated_prospect = prospect.clone();
             let company_name = prospect.company.clone();
             let updated_status = prospect.status.clone();
+            data.record_prospect_revert(&prospect_id, Some(prev_prospect), &updated_prospect);
 
             Ok(ToolExecutionOutput {
                 response_text: format!(
@@ -1423,7 +1362,10 @@ pub fn execute_mcp_tool(
                 },
             };
 
+            let card_id = card.id.clone();
+            let card_for_revert = card.clone();
             data.hit_list.insert(0, card);
+            data.record_outreach_revert(&card_id, None, &card_for_revert);
 
             Ok(ToolExecutionOutput {
                 response_text: format!(
@@ -1462,6 +1404,7 @@ pub fn execute_mcp_tool(
                     "Could not find a matching outreach card by 'id' or 'companyName'.".to_string()
                 })?;
 
+            let prev_card = card.clone();
             if let Some(status_raw) = args.get("status").and_then(|v| v.as_str()) {
                 card.status = normalize_outreach_status(status_raw);
                 if card.status == "Contacted" && card.last_contacted.is_empty() {
@@ -1504,8 +1447,11 @@ pub fn execute_mcp_tool(
                 }
             }
 
+            let card_id = card.id.clone();
+            let updated_card = card.clone();
             let company_name = card.company_name.clone();
             let status = card.status.clone();
+            data.record_outreach_revert(&card_id, Some(prev_card), &updated_card);
 
             Ok(ToolExecutionOutput {
                 response_text: format!(
@@ -1716,33 +1662,81 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_mcp_update_profile_and_undo_stack() {
-        let manager = McpManager::new(DEFAULT_MCP_PORT);
-        let mut data = AppData::default();
+    fn test_mcp_per_field_profile_and_special_field_reverts() {
+        let mut data = AppData {
+            candidate_profile: Some(crate::autofill::CandidateProfile {
+                full_name: "Wren Macaw".to_string(),
+                role: "Lead Twig Engineer".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
 
-        // Snapshot before write
-        manager.push_snapshot("Profile: Robin Featherstone", &data);
         let args = json!({
             "fullName": "Robin Featherstone",
             "role": "Senior Nest Architect",
-            "email": "robin@maplegrove.dev",
-            "phone": "(555) 247-3637",
-            "location": "Maple Grove Canopy"
+            "email": "robin@maplegrove.dev"
         });
         let res = execute_mcp_tool("update_candidate_profile", &args, &mut data)
             .expect("update_candidate_profile should succeed");
         assert!(res.write_label.is_some());
         assert_eq!(
+            data.mcp_reverts.profile.get("fullName").map(String::as_str),
+            Some("Wren Macaw")
+        );
+        assert_eq!(
+            data.mcp_reverts.profile.get("role").map(String::as_str),
+            Some("Lead Twig Engineer")
+        );
+        assert_eq!(
+            data.mcp_reverts.profile.get("email").map(String::as_str),
+            Some("")
+        );
+
+        // Second MCP edit on the same field must preserve original pre-MCP human baseline
+        execute_mcp_tool(
+            "update_candidate_profile",
+            &json!({ "role": "Principal Canopy Architect" }),
+            &mut data,
+        )
+        .expect("second update should succeed");
+        assert_eq!(
+            data.mcp_reverts.profile.get("role").map(String::as_str),
+            Some("Lead Twig Engineer")
+        );
+
+        // Human accepts fullName; only role and email remain revertable
+        assert!(data.accept_mcp_item("profile", "fullName"));
+        assert!(!data.mcp_reverts.profile.contains_key("fullName"));
+
+        // Reverting role restores human baseline without touching fullName or email
+        assert!(data.revert_mcp_item("profile", "role").is_some());
+        assert_eq!(
+            data.candidate_profile.as_ref().unwrap().role,
+            "Lead Twig Engineer"
+        );
+        assert_eq!(
             data.candidate_profile.as_ref().unwrap().full_name,
             "Robin Featherstone"
         );
-        assert_eq!(manager.status().undo_count, 1);
+        assert_eq!(
+            data.candidate_profile.as_ref().unwrap().email,
+            "robin@maplegrove.dev"
+        );
 
-        // Pop undo and verify original empty state is restored
-        let snap = manager.pop_undo().expect("Snapshot should exist");
-        assert_eq!(snap.action_label, "Profile: Robin Featherstone");
-        assert!(snap.data.candidate_profile.is_none());
-        assert_eq!(manager.status().undo_count, 0);
+        // Special field add + revert deletes it
+        execute_mcp_tool(
+            "upsert_special_field",
+            &json!({ "label": "Why Wren?", "content": "Because canopy engineering rocks." }),
+            &mut data,
+        )
+        .expect("upsert_special_field should succeed");
+        assert_eq!(data.special_fields.len(), 1);
+        let sf_id = data.special_fields[0].id.clone();
+        assert_eq!(data.mcp_reverts.special_fields.get(&sf_id), Some(&None));
+        assert!(data.revert_mcp_item("special_fields", &sf_id).is_some());
+        assert!(data.special_fields.is_empty());
+        assert!(data.mcp_reverts.special_fields.is_empty());
     }
 
     #[test]
@@ -1758,7 +1752,10 @@ mod tests {
         assert_eq!(data.prospects.len(), 1);
         assert_eq!(data.prospects[0].company, "Falcon Dynamics");
         assert_eq!(data.prospects[0].status, "Interested");
+        let pid = data.prospects[0].id.clone();
+        assert_eq!(data.mcp_reverts.prospects.get(&pid), Some(&None));
 
+        // Even after MCP updates its own newly created prospect, baseline stays None (added by MCP)
         let update_args = json!({
             "company": "falcon",
             "status": "Interview",
@@ -1768,6 +1765,23 @@ mod tests {
             .expect("update_prospect_status should work");
         assert_eq!(data.prospects[0].status, "Interviewing");
         assert_eq!(data.prospects[0].notes, "Panel flight check on Friday");
+        assert_eq!(data.mcp_reverts.prospects.get(&pid), Some(&None));
+
+        // Human accepts prospect, then MCP updates it again -> baseline is Some(prev)
+        assert!(data.accept_mcp_item("prospects", &pid));
+        execute_mcp_tool(
+            "update_prospect_status",
+            &json!({ "id": pid, "status": "Offer" }),
+            &mut data,
+        )
+        .expect("second prospect update should work");
+        assert_eq!(data.prospects[0].status, "Offer");
+        assert!(matches!(data.mcp_reverts.prospects.get(&pid), Some(Some(_))));
+
+        // Reverting restores Interviewing
+        assert!(data.revert_mcp_item("prospects", &pid).is_some());
+        assert_eq!(data.prospects[0].status, "Interviewing");
+        assert!(!data.mcp_reverts.prospects.contains_key(&pid));
     }
 
     #[test]
@@ -1790,7 +1804,11 @@ mod tests {
         assert_eq!(data.hit_list.len(), 1);
         assert_eq!(data.hit_list[0].company_name, "Owl Analytics");
         assert_eq!(data.hit_list[0].contact.name, "Finley Sparrow");
+        let cid = data.hit_list[0].id.clone();
+        assert_eq!(data.mcp_reverts.outreach.get(&cid), Some(&None));
 
+        // Human accepts, then MCP edits card -> reverting restores previous card
+        assert!(data.accept_mcp_item("outreach", &cid));
         let upd_args = json!({
             "companyName": "Owl Analytics",
             "status": "Reached Out",
@@ -1800,6 +1818,9 @@ mod tests {
             .expect("update_outreach_card should succeed");
         assert_eq!(data.hit_list[0].status, "Contacted");
         assert_eq!(data.hit_list[0].notes, "Sent intro note via carrier pigeon");
+        assert!(data.revert_mcp_item("outreach", &cid).is_some());
+        assert_eq!(data.hit_list[0].status, "Targeted");
+        assert_eq!(data.hit_list[0].notes, "");
     }
 
     #[test]
@@ -1864,7 +1885,6 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let enabled = Arc::new(AtomicBool::new(true));
         let stop = Arc::new(AtomicBool::new(false));
-        let undo_stack = Arc::new(Mutex::new(Vec::new()));
         let last_action = Arc::new(Mutex::new(None));
 
         let server_thread = std::thread::spawn(move || {
@@ -1874,7 +1894,6 @@ mod tests {
                 port,
                 &enabled,
                 &stop,
-                &undo_stack,
                 &last_action,
                 &|_| {},
             );

@@ -1,8 +1,8 @@
 ; Inno Setup Script for Tailorbird Desktop Application
-; Generates Tailorbird-Setup-v0.2.2.exe
+; Generates Tailorbird-Setup-v0.2.3.exe
 
 #define MyAppName "Tailorbird"
-#define MyAppVersion "0.2.2"
+#define MyAppVersion "0.2.3"
 #define MyAppPublisher "Tailorbird"
 #define MyAppURL "https://github.com/joelstransky/Tailorbird"
 #define MyAppExeName "tailorbird.exe"

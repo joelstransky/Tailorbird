@@ -1517,17 +1517,127 @@
       color: #FFFFFF !important;
     }
 
-    .mcp-undo-badge {
-      background: var(--accent, #818CF8);
-      color: #FFFFFF;
-      font-size: 9px;
-      font-weight: 700;
-      padding: 0 4px;
-      border-radius: 8px;
-      line-height: 13px;
-      min-width: 13px;
-      text-align: center;
-      box-sizing: border-box;
+    /* Inline MCP Revert Indicator & Floating Tooltip */
+    .mcp-revert-trigger {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      margin: 0;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #FB923C;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      opacity: 0.85;
+      transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    }
+
+    .mcp-revert-trigger.mcp-revert-changed {
+      color: #FB923C;
+    }
+
+    .mcp-revert-trigger.mcp-revert-changed:hover,
+    .mcp-revert-trigger.mcp-revert-changed:focus-visible {
+      opacity: 1;
+      color: #FDBA74;
+      background: rgba(251, 146, 60, 0.14);
+      border-color: rgba(251, 146, 60, 0.34);
+      outline: none;
+    }
+
+    .mcp-revert-trigger.mcp-revert-added {
+      color: #34D399;
+    }
+
+    .mcp-revert-trigger.mcp-revert-added:hover,
+    .mcp-revert-trigger.mcp-revert-added:focus-visible {
+      opacity: 1;
+      color: #6EE7B7;
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.34);
+      outline: none;
+    }
+
+    .mcp-revert-popover-heading.is-added {
+      color: #34D399;
+    }
+
+    .mcp-revert-popover-heading.is-changed {
+      color: #FB923C;
+    }
+
+    .mcp-revert-popover {
+      position: fixed;
+      z-index: 9999;
+      min-width: 176px;
+      max-width: 268px;
+      background: #141824;
+      border: 1px solid #2A3147;
+      border-radius: 7px;
+      padding: 8px 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      color: #E2E8F0;
+      font-family: var(--font-ui, inherit);
+      font-size: 11px;
+      line-height: 1.4;
+      pointer-events: auto;
+    }
+
+    .mcp-revert-popover-heading {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #94A3B8;
+      margin-bottom: 5px;
+    }
+
+    .mcp-revert-popover-body {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-bottom: 8px;
+      word-break: break-word;
+    }
+
+    .mcp-revert-popover-line {
+      font-size: 11px;
+      color: #CBD5E1;
+    }
+
+    .mcp-revert-popover-label {
+      color: #94A3B8;
+      font-weight: 600;
+    }
+
+    .mcp-revert-popover-val {
+      color: #E2E8F0;
+    }
+
+    .mcp-revert-popover-actions {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .mcp-revert-popover-btn {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid #334155;
+      color: #F1F5F9;
+      border-radius: 4px;
+      padding: 3px 9px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .mcp-revert-popover-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: #64748B;
     }
 
     /* Compact Pill Toggle Switch for MCP Server */
@@ -2193,14 +2303,6 @@
       <span class="mcp-status-label" id="mcpStatusLabel">MCP Server: Off</span>
     </div>
     <div class="mcp-status-right">
-      <button type="button" class="mcp-footer-btn" id="btnMcpUndo" title="No MCP changes to undo" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 7v6h6"></path>
-          <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
-        </svg>
-        <span>Undo</span>
-        <span class="mcp-undo-badge" id="mcpUndoBadge" style="display: none;">0</span>
-      </button>
       <button type="button" class="mcp-footer-btn" id="btnMcpCopyUrl" title="Open MCP Client Setup & Copy Configs (local://settings#mcp-config)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -2873,10 +2975,17 @@
         const card = document.createElement('div');
         card.className = 'special-field-card';
         card.id = `specialFieldCard_${idx}`;
+        const sfId = item.id || '';
+        const hasRevert = sfId && Object.prototype.hasOwnProperty.call(mcpReverts.specialFields, sfId);
+        const sfKindClass = hasRevert && mcpReverts.specialFields[sfId] === null ? 'mcp-revert-added' : 'mcp-revert-changed';
+        const revertBtnHtml = hasRevert
+          ? `<button class="mcp-revert-trigger ${sfKindClass}" type="button" data-revert-scope="special_fields" data-revert-key="${escapeAttr(sfId)}" aria-label="Revert MCP change">${MCP_REVERT_ICON_SVG}</button>`
+          : '';
 
         card.innerHTML = `
           <div class="special-field-header">
             <input type="text" class="special-field-label" value="${escapeHtml(item.label || '')}" placeholder="Question / Label (e.g. Why are you passionate about tailoring leaves with us?)" data-sf-idx="${idx}" data-sf-field="label">
+            ${revertBtnHtml}
             <button class="ps-btn ps-btn-sm btn-copy-field" id="btnCopyField_${idx}" type="button" data-action="copy-sf" data-sf-idx="${idx}" title="Copy text to clipboard">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
@@ -2921,18 +3030,28 @@
     function handleSpecialFieldInput(index, field, value) {
       if (specialFields[index]) {
         specialFields[index][field] = value;
+        if (specialFields[index].id) {
+          acceptMcpItem('special_fields', specialFields[index].id);
+        }
       }
     }
 
     function updateSpecialField(index, field, value) {
       if (specialFields[index]) {
         specialFields[index][field] = value;
+        if (specialFields[index].id) {
+          acceptMcpItem('special_fields', specialFields[index].id);
+        }
         saveAllData();
       }
     }
 
     function deleteSpecialField(index) {
       if (index >= 0 && index < specialFields.length) {
+        const removed = specialFields[index];
+        if (removed && removed.id) {
+          acceptMcpItem('special_fields', removed.id);
+        }
         specialFields.splice(index, 1);
         renderSpecialFields();
         saveAllData();
@@ -3104,6 +3223,7 @@
       if (roleInput) p.jobTitle = roleInput.value.trim() || 'Listing';
       if (urlInput) p.url = urlInput.value.trim();
 
+      acceptMcpItem('prospects', id);
       editingProspects.delete(id);
       renderProspects();
       saveAllData();
@@ -3168,13 +3288,18 @@
             </td>
           `;
         } else {
+          const hasRevert = Object.prototype.hasOwnProperty.call(mcpReverts.prospects, pid);
+          const prospectKindClass = hasRevert && mcpReverts.prospects[pid] === null ? 'mcp-revert-added' : 'mcp-revert-changed';
+          const revertBtnHtml = hasRevert
+            ? `<button class="mcp-revert-trigger ${prospectKindClass}" type="button" style="margin-right:3px; vertical-align:middle;" data-revert-scope="prospects" data-revert-key="${escapeAttr(pid)}" aria-label="Revert MCP change">${MCP_REVERT_ICON_SVG}</button>`
+            : '';
           tr.innerHTML = `
             <td><strong style="color:#eee;">${escapeHtml(p.company)}</strong></td>
             <td title="${escapeHtml(p.jobTitle)}">${escapeHtml(p.jobTitle)}</td>
             ${statusStepperHtml}
             <td><span class="prospect-link" data-action="open-prospect-url" data-url="${escapeHtml(p.url)}">${escapeHtml(p.url)}</span></td>
             <td style="text-align:right; white-space:nowrap;">
-              <button class="ps-btn ps-btn-sm" type="button" style="padding:1px 5px;" data-action="edit-prospect" data-pid="${safePid}" title="Edit row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px; height:11px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
+              ${revertBtnHtml}<button class="ps-btn ps-btn-sm" type="button" style="padding:1px 5px;" data-action="edit-prospect" data-pid="${safePid}" title="Edit row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px; height:11px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
               <button class="ps-btn ps-btn-danger ps-btn-sm" type="button" style="padding:1px 5px; margin-left:3px;" data-action="delete-prospect" data-index="${originalIndex}" title="Delete prospect">✕</button>
             </td>
           `;
@@ -3257,6 +3382,7 @@
       const currentIdx = getProspectStageIndex(prospects[index].status);
       if (currentIdx < PROSPECT_STAGES.length - 1) {
         prospects[index].status = PROSPECT_STAGES[currentIdx + 1];
+        if (prospects[index].id) acceptMcpItem('prospects', prospects[index].id);
         renderProspects();
         saveAllData();
       }
@@ -3275,6 +3401,7 @@
       const currentIdx = getProspectStageIndex(prospects[index].status);
       if (currentIdx > 0) {
         prospects[index].status = PROSPECT_STAGES[currentIdx - 1];
+        if (prospects[index].id) acceptMcpItem('prospects', prospects[index].id);
         renderProspects();
         saveAllData();
       }
@@ -3283,6 +3410,7 @@
     function updateProspectStatus(index, status) {
       if (prospects[index]) {
         prospects[index].status = status;
+        if (prospects[index].id) acceptMcpItem('prospects', prospects[index].id);
         renderProspects();
         saveAllData();
       }
@@ -3290,6 +3418,7 @@
 
     function deleteProspect(index) {
       if (prospects[index]) {
+        if (prospects[index].id) acceptMcpItem('prospects', prospects[index].id);
         editingProspects.delete(prospects[index].id);
       }
       prospects.splice(index, 1);
@@ -3396,9 +3525,168 @@
 
     // --- Storage & Sync ---
     let isDataLoaded = false;
+    let mcpReverts = {
+      profile: {},
+      specialFields: {},
+      prospects: {},
+      outreach: {}
+    };
+
+    const PROFILE_INPUT_TO_MCP_KEY = {
+      fullName: 'fullName',
+      profileRole: 'role',
+      pronouns: 'pronouns',
+      email: 'email',
+      phone: 'phone',
+      location: 'location',
+      linkedin: 'linkedin',
+      github: 'github',
+      portfolioUrl: 'portfolioUrl',
+      experienceYears: 'experienceYears',
+      gender: 'gender',
+      race: 'race',
+      veteranStatus: 'veteranStatus',
+      disabilityStatus: 'disabilityStatus',
+      resumeSource: 'resumePath'
+    };
+
+    function renderProfileRevertIndicators() {
+      Object.entries(PROFILE_INPUT_TO_MCP_KEY).forEach(([domId, mcpKey]) => {
+        const inputEl = document.getElementById(domId);
+        if (!inputEl) return;
+        const container = inputEl.closest('.prop-input-wrap') || inputEl.parentElement;
+        if (!container) return;
+        let btn = container.querySelector(`.mcp-revert-trigger[data-revert-scope="profile"][data-revert-key="${mcpKey}"]`);
+        const hasRevert = Object.prototype.hasOwnProperty.call(mcpReverts.profile, mcpKey);
+        if (hasRevert) {
+          const isNew = String(mcpReverts.profile[mcpKey] || '').trim() === '';
+          if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.revertScope = 'profile';
+            btn.dataset.revertKey = mcpKey;
+            btn.setAttribute('aria-label', 'Revert MCP change');
+            btn.innerHTML = MCP_REVERT_ICON_SVG;
+            container.appendChild(btn);
+          }
+          btn.className = 'mcp-revert-trigger ' + (isNew ? 'mcp-revert-added' : 'mcp-revert-changed');
+          btn.style.display = 'inline-flex';
+        } else if (btn) {
+          btn.remove();
+        }
+      });
+    }
+
+    const mcpRevertPopover = setupMcpRevertPopover({
+      getDetails(scope, key) {
+        if (scope === 'profile') {
+          if (!Object.prototype.hasOwnProperty.call(mcpReverts.profile, key)) return null;
+          const prevVal = mcpReverts.profile[key];
+          const isNew = String(prevVal || '').trim() === '';
+          return {
+            kind: isNew ? 'added' : 'changed',
+            heading: isNew ? 'Added by MCP' : 'Changed by MCP',
+            rows: [{ label: 'Previous', value: truncateRevertPreview(prevVal, 140) }],
+            buttonLabel: 'Revert'
+          };
+        }
+        if (scope === 'special_fields') {
+          if (!Object.prototype.hasOwnProperty.call(mcpReverts.specialFields, key)) return null;
+          const prev = mcpReverts.specialFields[key];
+          if (prev === null) {
+            return {
+              kind: 'added',
+              heading: 'Added by MCP',
+              rows: [{ value: 'Reverting will remove this special field.' }],
+              buttonLabel: 'Revert'
+            };
+          }
+          const cur = specialFields.find(f => f.id === key);
+          const rows = [];
+          if (!cur || cur.label !== prev.label) {
+            rows.push({ label: 'Label', value: truncateRevertPreview(prev.label, 80) });
+          }
+          if (!cur || cur.content !== prev.content) {
+            rows.push({ label: 'Previous', value: truncateRevertPreview(prev.content, 140) });
+          }
+          if (rows.length === 0) {
+            rows.push({ label: 'Previous', value: truncateRevertPreview(prev.content, 140) });
+          }
+          return { kind: 'changed', heading: 'Changed by MCP', rows, buttonLabel: 'Revert' };
+        }
+        if (scope === 'prospects') {
+          if (!Object.prototype.hasOwnProperty.call(mcpReverts.prospects, key)) return null;
+          const prev = mcpReverts.prospects[key];
+          if (prev === null) {
+            return {
+              kind: 'added',
+              heading: 'Added by MCP',
+              rows: [{ value: 'Reverting will remove this prospect.' }],
+              buttonLabel: 'Revert'
+            };
+          }
+          const cur = prospects.find(p => p.id === key);
+          const rows = [];
+          if (!cur || cur.status !== prev.status) {
+            rows.push({ label: 'Status', value: truncateRevertPreview(prev.status, 60) });
+          }
+          if (!cur || cur.jobTitle !== prev.jobTitle) {
+            rows.push({ label: 'Role', value: truncateRevertPreview(prev.jobTitle, 80) });
+          }
+          if (!cur || cur.company !== prev.company) {
+            rows.push({ label: 'Company', value: truncateRevertPreview(prev.company, 80) });
+          }
+          if (!cur || cur.url !== prev.url) {
+            rows.push({ label: 'URL', value: truncateRevertPreview(prev.url, 80) });
+          }
+          if (!cur || (cur.notes || '') !== (prev.notes || '')) {
+            rows.push({ label: 'Notes', value: truncateRevertPreview(prev.notes, 100) });
+          }
+          if (rows.length === 0) {
+            rows.push({ label: 'Previous', value: `${prev.company || ''} (${prev.status || ''})`.trim() });
+          }
+          return { kind: 'changed', heading: 'Changed by MCP', rows, buttonLabel: 'Revert' };
+        }
+        return null;
+      },
+      onRevert(scope, key) {
+        sendIpc('MCP_REVERT_ITEM', { scope, key });
+      }
+    });
+
+    function acceptMcpItem(scope, key) {
+      if (!key) return;
+      let removed = false;
+      if (scope === 'profile' && Object.prototype.hasOwnProperty.call(mcpReverts.profile, key)) {
+        delete mcpReverts.profile[key];
+        removed = true;
+      } else if (scope === 'special_fields' && Object.prototype.hasOwnProperty.call(mcpReverts.specialFields, key)) {
+        delete mcpReverts.specialFields[key];
+        removed = true;
+      } else if (scope === 'prospects' && Object.prototype.hasOwnProperty.call(mcpReverts.prospects, key)) {
+        delete mcpReverts.prospects[key];
+        removed = true;
+      }
+      if (!removed) return;
+
+      mcpRevertPopover.hideIfMatch(scope, key);
+      document.querySelectorAll(`.mcp-revert-trigger[data-revert-scope="${scope}"]`).forEach(btn => {
+        if (btn.dataset.revertKey === key) btn.remove();
+      });
+      sendIpc('MCP_ACCEPT_ITEM', { scope, key });
+    }
 
     function applyLoadedData(data, preserveDrawers = false) {
       if (!data) return;
+
+      const incomingReverts = data.mcpReverts || {};
+      mcpReverts = {
+        profile: incomingReverts.profile && typeof incomingReverts.profile === 'object' ? { ...incomingReverts.profile } : {},
+        specialFields: incomingReverts.specialFields && typeof incomingReverts.specialFields === 'object' ? { ...incomingReverts.specialFields } : {},
+        prospects: incomingReverts.prospects && typeof incomingReverts.prospects === 'object' ? { ...incomingReverts.prospects } : {},
+        outreach: incomingReverts.outreach && typeof incomingReverts.outreach === 'object' ? { ...incomingReverts.outreach } : {}
+      };
+      mcpRevertPopover.hide();
 
       // 1. Candidate Profile
       if (data.candidateProfile) {
@@ -3465,6 +3753,8 @@
         prospects = data.prospects;
         renderProspects();
       }
+
+      renderProfileRevertIndicators();
 
       // 5. Search Criteria
       if (data.searchCriteria) {
@@ -3546,13 +3836,11 @@
     }
     window.updateCandidateSummaryUI = updateCandidateSummaryUI;
 
-    // --- MCP Status Bar & Undo Controls ---
+    // --- MCP Status Bar Controls ---
     let mcpUiState = {
       enabled: false,
       port: 42427,
       endpoint: 'http://127.0.0.1:42427/mcp',
-      undoCount: 0,
-      lastUndoLabel: null,
       lastAction: null
     };
 
@@ -3560,8 +3848,6 @@
       const dot = document.getElementById('mcpIndicatorDot');
       const label = document.getElementById('mcpStatusLabel');
       const chk = document.getElementById('chkMcpServer');
-      const undoBtn = document.getElementById('btnMcpUndo');
-      const undoBadge = document.getElementById('mcpUndoBadge');
       const copyBtn = document.getElementById('btnMcpCopyUrl');
 
       if (chk && chk.checked !== Boolean(mcpUiState.enabled)) {
@@ -3596,22 +3882,6 @@
       if (copyBtn) {
         copyBtn.title = 'Open MCP Client Setup & Copy Configs (local://settings#mcp-config)';
       }
-
-      const count = Number(mcpUiState.undoCount) || 0;
-      if (undoBtn) {
-        undoBtn.disabled = count <= 0;
-        undoBtn.title = count > 0
-          ? `Undo last MCP change: ${mcpUiState.lastUndoLabel || 'Restore previous snapshot'} (${count} in stack)`
-          : 'No MCP changes to undo';
-      }
-      if (undoBadge) {
-        if (count > 0) {
-          undoBadge.style.display = 'inline-block';
-          undoBadge.textContent = String(count);
-        } else {
-          undoBadge.style.display = 'none';
-        }
-      }
     }
 
     function updateStatusBar() {
@@ -3644,15 +3914,6 @@
         mcpUiState.lastAction = enabled ? `MCP Ready · :${mcpUiState.port || 42427}` : 'MCP Server: Off';
         renderMcpStatusBar(false);
         sendIpc('SET_MCP_ENABLED', { enabled });
-      });
-    }
-
-    const btnMcpUndoEl = document.getElementById('btnMcpUndo');
-    if (btnMcpUndoEl) {
-      btnMcpUndoEl.addEventListener('click', () => {
-        if (mcpUiState.undoCount > 0) {
-          sendIpc('MCP_UNDO');
-        }
       });
     }
 
@@ -3958,14 +4219,23 @@
     // Auto-save & candidate summary sync on input changes for profile and search builder
     ['fullName', 'profileRole', 'pronouns', 'email', 'phone', 'location', 'linkedin', 'github', 'portfolioUrl', 'experienceYears', 'gender', 'race', 'veteranStatus', 'disabilityStatus'].forEach(id => {
       const el = document.getElementById(id);
+      const mcpKey = PROFILE_INPUT_TO_MCP_KEY[id];
       if (el) {
-        el.addEventListener('input', () => updateCandidateSummaryUI());
+        el.addEventListener('input', () => {
+          if (mcpKey) acceptMcpItem('profile', mcpKey);
+          updateCandidateSummaryUI();
+        });
         el.addEventListener('change', () => {
+          if (mcpKey) acceptMcpItem('profile', mcpKey);
           updateCandidateSummaryUI();
           saveAllData();
         });
       }
     });
+    if (resumeSourceInput) {
+      resumeSourceInput.addEventListener('input', () => acceptMcpItem('profile', 'resumePath'));
+      resumeSourceInput.addEventListener('change', () => acceptMcpItem('profile', 'resumePath'));
+    }
     ['searchTitle', 'searchLocation', 'chkGreenhouse', 'chkLever', 'chkAshby', 'chkWorkday', 'chkRippling', 'chkWorkable', 'chkSmartRecruiters', 'chkBambooHr', 'chkIcims'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {

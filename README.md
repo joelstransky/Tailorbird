@@ -4,9 +4,9 @@
   <p><strong>The Specialized Desktop Browser Built for the Job Search</strong></p>
 
   <p>
-    <a href="https://github.com/joelstransky/Tailorbird/releases/download/v0.2.2/Tailorbird-Setup-v0.2.2.exe">Windows Setup</a> •
-    <a href="https://github.com/joelstransky/Tailorbird/releases/download/v0.2.2/Tailorbird-macOS.dmg">macOS DMG</a> •
-    <a href="https://github.com/joelstransky/Tailorbird/releases/download/v0.2.2/tailorbird-linux-x86_64.tar.gz">Linux tar.gz</a> •
+    <a href="https://github.com/joelstransky/Tailorbird/releases/download/v0.2.3/Tailorbird-Setup-v0.2.3.exe">Windows Setup</a> •
+    <a href="https://github.com/joelstransky/Tailorbird/releases/download/v0.2.3/Tailorbird-macOS.dmg">macOS DMG</a> •
+    <a href="https://github.com/joelstransky/Tailorbird/releases/download/v0.2.3/tailorbird-linux-x86_64.tar.gz">Linux tar.gz</a> •
     <a href="https://joelstransky.github.io/Tailorbird/">Website</a> •
     <a href="https://youtu.be/Uh7QckQQxEA">Video Tour (48s)</a>
   </p>
@@ -51,17 +51,22 @@ Tailorbird includes a built-in, local Model Context Protocol (MCP) server that e
 
 - **Ask Your Agent to Research & Apply**: Tell your assistant, *"Find high-growth engineering roles at Falcon Dynamics and add them to my Tailorbird pipeline with screening notes."*
 - **Auto-Tailor Resumes & Experience**: Let your agent analyze job descriptions and optimize your master work history or custom snippets directly in Tailorbird.
-- **Full Safety & 1-Click Undo**: Every write action taken by an AI agent creates an automatic pre-write snapshot. Restore your exact workspace state with a single click of the **Undo** button in the app footer.
-- **100% Local & Private**: The MCP server listens strictly on `http://127.0.0.1:42427/mcp`. Zero data leaves your machine or is routed to third-party clouds.
+- **Per-Item Inline Revert Indicators**: Every profile field, special field, prospect, and outreach card created (green) or modified (orange) by an AI agent displays a subtle inline revert icon that persists across restarts. Hover to inspect the previous value (or full previous outreach card summary) and revert that single item without losing your own manual edits; editing the item manually automatically accepts it.
+- **100% Local & Authenticated**: The MCP server listens strictly on `http://127.0.0.1:42427/mcp` with per-session Bearer token authentication. Zero data leaves your machine or is routed to third-party clouds.
 
 #### Quick Setup in Your Favorite AI Client
+
+Open **Settings → MCP Config** inside Tailorbird (or click the copy icon in the MCP footer bar) to copy ready-to-paste client configs with your live session Bearer token pre-filled:
 
 **Cursor, Antigravity, Windsurf, VS Code, & Zed** (`mcpServers` config):
 ```json
 {
   "mcpServers": {
     "tailorbird": {
-      "url": "http://127.0.0.1:42427/mcp"
+      "url": "http://127.0.0.1:42427/mcp",
+      "headers": {
+        "Authorization": "Bearer <session-token>"
+      }
     }
   }
 }
@@ -73,7 +78,13 @@ Tailorbird includes a built-in, local Model Context Protocol (MCP) server that e
   "mcpServers": {
     "tailorbird": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://127.0.0.1:42427/mcp"]
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://127.0.0.1:42427/mcp",
+        "--header",
+        "Authorization: Bearer <session-token>"
+      ]
     }
   }
 }
@@ -87,6 +98,9 @@ Tailorbird includes a built-in, local Model Context Protocol (MCP) server that e
     "tailorbird": {
       "type": "remote",
       "url": "http://127.0.0.1:42427/mcp",
+      "headers": {
+        "Authorization": "Bearer <session-token>"
+      },
       "enabled": true,
       "oauth": false
     }
@@ -149,9 +163,9 @@ Tailorbird includes standard browser shortcuts and quick actions for rapid job s
 
 Official installers and portable releases are available on the [Releases page](https://github.com/joelstransky/Tailorbird/releases):
 
-- **Windows**: Download and run [`Tailorbird-Setup-v0.2.2.exe`](https://github.com/joelstransky/Tailorbird/releases/download/v0.2.2/Tailorbird-Setup-v0.2.2.exe).
-- **macOS**: Open [`Tailorbird-macOS.dmg`](https://github.com/joelstransky/Tailorbird/releases/download/v0.2.2/Tailorbird-macOS.dmg) and drag Tailorbird to Applications.
-- **Linux**: Download [`tailorbird-linux-x86_64.tar.gz`](https://github.com/joelstransky/Tailorbird/releases/download/v0.2.2/tailorbird-linux-x86_64.tar.gz), extract, and run `./tailorbird`.
+- **Windows**: Download and run [`Tailorbird-Setup-v0.2.3.exe`](https://github.com/joelstransky/Tailorbird/releases/download/v0.2.3/Tailorbird-Setup-v0.2.3.exe).
+- **macOS**: Open [`Tailorbird-macOS.dmg`](https://github.com/joelstransky/Tailorbird/releases/download/v0.2.3/Tailorbird-macOS.dmg) and drag Tailorbird to Applications.
+- **Linux**: Download [`tailorbird-linux-x86_64.tar.gz`](https://github.com/joelstransky/Tailorbird/releases/download/v0.2.3/tailorbird-linux-x86_64.tar.gz), extract, and run `./tailorbird`.
 
 ---
 

@@ -1,6 +1,6 @@
 # Maintainer: Tailorbird Contributors
 pkgname=tailorbird
-pkgver=0.2.2
+pkgver=0.2.3
 pkgrel=1
 pkgdesc="Specialized desktop browser for job hunting, application tracking, and form filling"
 arch=('x86_64')

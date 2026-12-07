@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use crate::mcp::get_mcp_bearer_token;
 use crate::prospect::HitListTarget;
 
@@ -70,14 +71,22 @@ pub fn prepare_left_pane_html(primary_color: &str) -> String {
         )
 }
 
-pub fn prepare_hitlist_html(targets: &[HitListTarget]) -> String {
+pub fn prepare_hitlist_html(
+    targets: &[HitListTarget],
+    outreach_reverts: &HashMap<String, Option<HitListTarget>>,
+) -> String {
     let raw_json = serde_json::to_string(targets).unwrap_or_else(|_| "[]".to_string());
     let data_json = json_for_html_script(&raw_json);
+    let raw_reverts = serde_json::to_string(outreach_reverts).unwrap_or_else(|_| "{}".to_string());
+    let reverts_json = json_for_html_script(&raw_reverts);
     HITLIST_HTML
         .replace("/*__TAILORBIRD_COMMON_JS__*/", COMMON_JS)
         .replace(
             "/*__INITIAL_DATA__*/",
-            &format!("window.__INITIAL_HITLIST_DATA__ = {};", data_json),
+            &format!(
+                "window.__INITIAL_HITLIST_DATA__ = {}; window.__INITIAL_OUTREACH_REVERTS__ = {};",
+                data_json, reverts_json
+            ),
         )
 }
 
@@ -138,8 +147,9 @@ mod tests {
             company_name: "Great Oak Haberdashery".to_string(),
             ..Default::default()
         };
-        let html = prepare_hitlist_html(&[target]);
+        let html = prepare_hitlist_html(&[target], &HashMap::new());
         assert!(html.contains("window.__INITIAL_HITLIST_DATA__ = ["));
+        assert!(html.contains("window.__INITIAL_OUTREACH_REVERTS__ = {}"));
         assert!(html.contains("\"companyName\":\"Great Oak Haberdashery\""));
         assert!(html.contains("function sendIpc("));
         assert!(!html.contains("/*__TAILORBIRD_COMMON_JS__*/"));
@@ -175,7 +185,7 @@ mod tests {
             company_name: "</script><script>alert(1)</script>".to_string(),
             ..Default::default()
         };
-        let html = prepare_hitlist_html(&[target]);
+        let html = prepare_hitlist_html(&[target], &HashMap::new());
         assert!(!html.contains("</script><script>alert(1)</script>"));
         assert!(html.contains("\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e"));
     }

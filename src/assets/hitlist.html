@@ -994,6 +994,130 @@
       outline-offset: 3px;
       border-radius: 10px;
     }
+    /* Inline MCP Revert Indicator & Floating Tooltip */
+    .mcp-revert-trigger {
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      margin: 0;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #FB923C;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      opacity: 0.85;
+      transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    }
+
+    .mcp-revert-trigger.mcp-revert-changed {
+      color: #FB923C;
+    }
+
+    .mcp-revert-trigger.mcp-revert-changed:hover,
+    .mcp-revert-trigger.mcp-revert-changed:focus-visible {
+      opacity: 1;
+      color: #FDBA74;
+      background: rgba(251, 146, 60, 0.14);
+      border-color: rgba(251, 146, 60, 0.34);
+      outline: none;
+    }
+
+    .mcp-revert-trigger.mcp-revert-added {
+      color: #34D399;
+    }
+
+    .mcp-revert-trigger.mcp-revert-added:hover,
+    .mcp-revert-trigger.mcp-revert-added:focus-visible {
+      opacity: 1;
+      color: #6EE7B7;
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.34);
+      outline: none;
+    }
+
+    .mcp-revert-popover {
+      position: fixed;
+      z-index: 9999;
+      min-width: 210px;
+      max-width: 330px;
+      background: #141824;
+      border: 1px solid #2A3147;
+      border-radius: 7px;
+      padding: 9px 11px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      color: #E2E8F0;
+      font-family: var(--font-sans, inherit);
+      font-size: 11.5px;
+      line-height: 1.4;
+      pointer-events: auto;
+    }
+
+    .mcp-revert-popover-heading {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #94A3B8;
+      margin-bottom: 6px;
+    }
+
+    .mcp-revert-popover-heading.is-added {
+      color: #34D399;
+    }
+
+    .mcp-revert-popover-heading.is-changed {
+      color: #FB923C;
+    }
+
+    .mcp-revert-popover-body {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 9px;
+      max-height: 240px;
+      overflow-y: auto;
+      word-break: break-word;
+    }
+
+    .mcp-revert-popover-line {
+      font-size: 11.5px;
+      color: #CBD5E1;
+    }
+
+    .mcp-revert-popover-label {
+      color: #94A3B8;
+      font-weight: 600;
+    }
+
+    .mcp-revert-popover-val {
+      color: #E2E8F0;
+    }
+
+    .mcp-revert-popover-actions {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .mcp-revert-popover-btn {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid #334155;
+      color: #F1F5F9;
+      border-radius: 4px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .mcp-revert-popover-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: #64748B;
+    }
   </style>
 </head>
 <body>
@@ -1195,8 +1319,79 @@
     /*__INITIAL_DATA__*/
     // State
     let hitList = Array.isArray(window.__INITIAL_HITLIST_DATA__) ? window.__INITIAL_HITLIST_DATA__ : [];
+    let outreachReverts = (window.__INITIAL_OUTREACH_REVERTS__ && typeof window.__INITIAL_OUTREACH_REVERTS__ === 'object')
+      ? { ...window.__INITIAL_OUTREACH_REVERTS__ }
+      : {};
     let currentFilter = 'all';
     let searchQuery = '';
+
+    const outreachRevertPopover = setupMcpRevertPopover({
+      getDetails(scope, key) {
+        if (scope !== 'outreach') return null;
+        if (!Object.prototype.hasOwnProperty.call(outreachReverts, key)) return null;
+        const prev = outreachReverts[key];
+        if (prev === null) {
+          return {
+            kind: 'added',
+            heading: 'Added by MCP',
+            rows: [{ value: 'Reverting will remove this outreach card.' }],
+            buttonLabel: 'Revert'
+          };
+        }
+        const rows = [];
+        const companyLine = [prev.companyName, prev.industry].filter(Boolean).join(' · ');
+        rows.push({ label: 'Company', value: truncateRevertPreview(companyLine, 100) });
+
+        const statusLine = prev.lastContacted
+          ? `${prev.status || 'Targeted'} (contacted ${prev.lastContacted})`
+          : (prev.status || 'Targeted');
+        rows.push({ label: 'Status', value: statusLine });
+
+        if (prev.websiteUrl) {
+          rows.push({ label: 'Website', value: truncateRevertPreview(prev.websiteUrl, 80) });
+        }
+
+        const c = prev.contact || {};
+        const contactParts = [c.name, c.title].filter(Boolean);
+        rows.push({
+          label: 'Contact',
+          value: contactParts.length > 0 ? truncateRevertPreview(contactParts.join(' — '), 100) : '(none)'
+        });
+
+        const channels = [];
+        if (c.email) channels.push(c.email);
+        if (c.linkedinUrl) channels.push('LinkedIn');
+        if (c.githubUrl) channels.push('GitHub');
+        if (c.twitterUrl) channels.push('Twitter');
+        if (channels.length > 0) {
+          rows.push({ label: 'Links', value: truncateRevertPreview(channels.join(', '), 100) });
+        }
+
+        const prevMsg = prev.draftMessage || prev.valueAngle || '';
+        rows.push({ label: 'Message', value: truncateRevertPreview(prevMsg, 140) });
+        rows.push({ label: 'Notes', value: truncateRevertPreview(prev.notes, 120) });
+
+        return {
+          kind: 'changed',
+          heading: 'Previous Card (Changed by MCP)',
+          rows,
+          buttonLabel: 'Revert'
+        };
+      },
+      onRevert(scope, key) {
+        sendIpc('MCP_REVERT_ITEM', { scope, key });
+      }
+    });
+
+    function acceptOutreachCard(id) {
+      if (!id || !Object.prototype.hasOwnProperty.call(outreachReverts, id)) return;
+      delete outreachReverts[id];
+      outreachRevertPopover.hideIfMatch('outreach', id);
+      document.querySelectorAll('.mcp-revert-trigger[data-revert-scope="outreach"]').forEach(btn => {
+        if (btn.dataset.revertKey === id) btn.remove();
+      });
+      sendIpc('MCP_ACCEPT_ITEM', { scope: 'outreach', key: id });
+    }
 
     function openTab(url) {
       if (!isSafeUrl(url)) return;
@@ -1349,6 +1544,7 @@
 
       if (existingIdx >= 0) {
         hitList[existingIdx] = targetData;
+        acceptOutreachCard(id);
       } else {
         hitList.unshift(targetData);
       }
@@ -1389,6 +1585,7 @@
       btnConfirmDel.addEventListener('click', () => {
         if (pendingDeleteTargetId) {
           const id = pendingDeleteTargetId;
+          acceptOutreachCard(id);
           hitList = hitList.filter(t => t.id !== id);
           persistData();
           renderCards();
@@ -1418,6 +1615,7 @@
       if (stage === 'Contacted' && !target.lastContacted) {
         target.lastContacted = new Date().toLocaleDateString();
       }
+      acceptOutreachCard(id);
       persistData();
       renderCards();
     }
@@ -1436,7 +1634,7 @@
 
     function handleCardClick(id, event) {
       if (event && event.target) {
-        if (event.target.closest('a, button, input, textarea, select, .stage-toggle-group, .corner-copy-btn, .no-flip')) {
+        if (event.target.closest('a, button, input, textarea, select, .stage-toggle-group, .corner-copy-btn, .mcp-revert-trigger, .no-flip')) {
           return;
         }
       }
@@ -1448,6 +1646,7 @@
       const target = hitList.find(t => t.id === id);
       if (!target) return;
       target.notes = text;
+      acceptOutreachCard(id);
 
       const statusEl = document.getElementById(statusId);
       if (statusEl) {
@@ -1474,6 +1673,7 @@
       const target = hitList.find(t => t.id === id);
       if (!target) return;
       target.draftMessage = text;
+      acceptOutreachCard(id);
 
       const statusEl = document.getElementById(statusId);
       if (statusEl) {
@@ -1668,6 +1868,11 @@
         const safeGithub = isSafeUrl(c.githubUrl) ? c.githubUrl.trim() : '';
         const safeTwitter = isSafeUrl(c.twitterUrl) ? c.twitterUrl.trim() : '';
         const safeEmail = (c.email && !/[\r\n]/.test(c.email)) ? c.email.trim() : '';
+        const hasRevert = Object.prototype.hasOwnProperty.call(outreachReverts, target.id);
+        const outreachKindClass = hasRevert && outreachReverts[target.id] === null ? 'mcp-revert-added' : 'mcp-revert-changed';
+        const revertBtnHtml = hasRevert
+          ? `<button class="mcp-revert-trigger ${outreachKindClass} no-flip" type="button" data-revert-scope="outreach" data-revert-key="${safeId}" aria-label="Revert MCP change">${MCP_REVERT_ICON_SVG}</button>`
+          : '';
 
         const card = document.createElement('div');
         card.className = 'card-scene';
@@ -1718,6 +1923,7 @@
               <div class="biz-footer">
                 <span>${target.lastContacted ? `Contacted ${escapeHtml(target.lastContacted)}` : `Added ${escapeHtml(target.dateAdded || 'recently')}`}</span>
                 <div class="biz-actions">
+                  ${revertBtnHtml}
                   <button class="biz-flip-btn" type="button" data-action="flip-card" data-id="${safeId}" title="Flip card">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                     <span>Flip</span>
@@ -1740,6 +1946,7 @@
                   <span>Outreach & Notes</span>
                 </div>
                 <div class="back-header-actions">
+                  ${revertBtnHtml}
                   <button class="biz-flip-btn" type="button" data-action="flip-card" data-id="${safeId}" title="Flip card to front">
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                     <span>Flip</span>
@@ -1861,9 +2068,13 @@
       sendIpc('SAVE_HIT_LIST', { hitList });
     }
 
-    window.setHitListData = function(data) {
+    window.setHitListData = function(data, reverts) {
       if (Array.isArray(data)) {
         hitList = data;
+        if (reverts && typeof reverts === 'object') {
+          outreachReverts = { ...reverts };
+        }
+        outreachRevertPopover.hide();
         renderCards();
       }
     };

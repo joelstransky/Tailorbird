@@ -39,7 +39,7 @@ use crate::ipc::{
     SCRAPE_PAGE_SCRIPT,
 };
 use crate::mcp::{McpManager, DEFAULT_MCP_PORT};
-use crate::prospect::{load_stored_data, save_stored_data, update_stored_data};
+use crate::prospect::{load_stored_data, try_update_stored_data, update_stored_data};
 use crate::resume::{load_resume_text, parse_work_history};
 use crate::tabs::{content_bounds, sync_tabs, sync_url, BrowserTab, TabFactory};
 use crate::url::{
@@ -330,6 +330,7 @@ impl AppState {
                     data.split_width = Some(cur_w);
                     data.drawer_states = drawer_states;
                     data.primary_color = chosen_color.clone();
+                    data.prune_orphaned_mcp_reverts();
                     (
                         chosen_color,
                         serde_json::json!({
@@ -383,18 +384,31 @@ impl AppState {
                     reload_data: false,
                 });
             }
-            IpcMessage::McpUndo => {
-                if let Some(snapshot) = self.mcp_manager.pop_undo() {
-                    println!(
-                        "[Tailorbird MCP] Reverting snapshot: {}",
-                        snapshot.action_label
-                    );
-                    if let Err(e) = save_stored_data(&snapshot.data) {
-                        eprintln!("[Tailorbird MCP] Failed to save reverted snapshot: {}", e);
+            IpcMessage::McpRevertItem { scope, key } => {
+                match try_update_stored_data(|data| {
+                    let reverted = data.revert_mcp_item(&scope, &key);
+                    let changed = reverted.is_some();
+                    Ok((reverted, changed))
+                }) {
+                    Ok(Some(label)) => {
+                        println!("[Tailorbird MCP] {}", label);
+                        self.mcp_manager.set_last_action(label);
+                        let _ = self.proxy.send_event(AppEvent::McpStateChanged {
+                            reload_data: true,
+                        });
                     }
-                    let _ = self.proxy.send_event(AppEvent::McpStateChanged {
-                        reload_data: true,
-                    });
+                    Ok(None) => {}
+                    Err(e) => {
+                        eprintln!("[Tailorbird MCP] Failed to revert item {}/{}: {}", scope, key, e);
+                    }
+                }
+            }
+            IpcMessage::McpAcceptItem { scope, key } => {
+                if let Err(e) = try_update_stored_data(|data| {
+                    let changed = data.accept_mcp_item(&scope, &key);
+                    Ok(((), changed))
+                }) {
+                    eprintln!("[Tailorbird MCP] Failed to accept item {}/{}: {}", scope, key, e);
                 }
             }
             IpcMessage::CopyToClipboard { text } => {
@@ -469,6 +483,7 @@ impl AppState {
                 }
                 match update_stored_data(|data| {
                     data.hit_list = hit_list;
+                    data.prune_orphaned_mcp_reverts();
                     data.hit_list.len()
                 }) {
                     Ok(count) => {
@@ -498,12 +513,55 @@ impl AppState {
                 let stored = load_stored_data();
                 let data_json =
                     serde_json::to_string(&stored.hit_list).unwrap_or_else(|_| "[]".to_string());
+                let reverts_json = serde_json::to_string(&stored.mcp_reverts.outreach)
+                    .unwrap_or_else(|_| "{}".to_string());
                 let js = format!(
-                    "if (window.setHitListData) {{ window.setHitListData({}); }}",
-                    data_json
+                    "if (window.setHitListData) {{ window.setHitListData({}, {}); }}",
+                    data_json, reverts_json
                 );
                 if let Some(tab) = self.tabs.iter().find(|t| t.id == tab_id) {
                     let _ = tab.webview.evaluate_script(&js);
+                }
+            }
+            IpcMessage::McpRevertItem { scope, key } => {
+                if !can_access_hitlist(cur_url.as_deref()) || scope != "outreach" {
+                    eprintln!(
+                        "[Tailorbird Security] Blocked MCP_REVERT_ITEM ({}) from tab #{} ({:?})",
+                        scope, tab_id, cur_url
+                    );
+                    return;
+                }
+                match try_update_stored_data(|data| {
+                    let reverted = data.revert_mcp_item(&scope, &key);
+                    let changed = reverted.is_some();
+                    Ok((reverted, changed))
+                }) {
+                    Ok(Some(label)) => {
+                        println!("[Tailorbird MCP] {}", label);
+                        self.mcp_manager.set_last_action(label);
+                        let _ = self.proxy.send_event(AppEvent::McpStateChanged {
+                            reload_data: true,
+                        });
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        eprintln!("[Tailorbird MCP] Failed to revert outreach item {}: {}", key, e);
+                    }
+                }
+            }
+            IpcMessage::McpAcceptItem { scope, key } => {
+                if !can_access_hitlist(cur_url.as_deref()) || scope != "outreach" {
+                    eprintln!(
+                        "[Tailorbird Security] Blocked MCP_ACCEPT_ITEM ({}) from tab #{} ({:?})",
+                        scope, tab_id, cur_url
+                    );
+                    return;
+                }
+                if let Err(e) = try_update_stored_data(|data| {
+                    let changed = data.accept_mcp_item(&scope, &key);
+                    Ok(((), changed))
+                }) {
+                    eprintln!("[Tailorbird MCP] Failed to accept outreach item {}: {}", key, e);
                 }
             }
             IpcMessage::OpenNewTab { url } => {
@@ -658,9 +716,11 @@ impl AppState {
             let hitlist_js = if is_hitlist_url(&formatted_url) {
                 let data_json =
                     serde_json::to_string(&stored.hit_list).unwrap_or_else(|_| "[]".to_string());
+                let reverts_json = serde_json::to_string(&stored.mcp_reverts.outreach)
+                    .unwrap_or_else(|_| "{}".to_string());
                 format!(
-                    "if (window.setHitListData) {{ window.setHitListData({}); }}",
-                    data_json
+                    "if (window.setHitListData) {{ window.setHitListData({}, {}); }}",
+                    data_json, reverts_json
                 )
             } else {
                 String::new()
@@ -1010,15 +1070,18 @@ impl AppState {
                         let _ = tab.webview.evaluate_script(&js);
                     } else if is_hitlist_url(&formatted) {
                         let stored = load_stored_data();
-                        let html = prepare_hitlist_html(&stored.hit_list);
+                        let html =
+                            prepare_hitlist_html(&stored.hit_list, &stored.mcp_reverts.outreach);
                         let _ = tab.webview.load_html(&html);
                         tab.url = "local://roster".to_string();
                         tab.title = "Outreach Roster".to_string();
                         let data_json = serde_json::to_string(&stored.hit_list)
                             .unwrap_or_else(|_| "[]".to_string());
+                        let reverts_json = serde_json::to_string(&stored.mcp_reverts.outreach)
+                            .unwrap_or_else(|_| "{}".to_string());
                         let js = format!(
-                            "if (window.setHitListData) {{ window.setHitListData({}); }}",
-                            data_json
+                            "if (window.setHitListData) {{ window.setHitListData({}, {}); }}",
+                            data_json, reverts_json
                         );
                         let _ = tab.webview.evaluate_script(&js);
                     } else if is_settings_url(&formatted) {
@@ -1075,13 +1138,16 @@ impl AppState {
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == cur_active) {
                     if is_hitlist_url(&tab.url) {
                         let stored = load_stored_data();
-                        let html = prepare_hitlist_html(&stored.hit_list);
+                        let html =
+                            prepare_hitlist_html(&stored.hit_list, &stored.mcp_reverts.outreach);
                         let _ = tab.webview.load_html(&html);
                         let data_json = serde_json::to_string(&stored.hit_list)
                             .unwrap_or_else(|_| "[]".to_string());
+                        let reverts_json = serde_json::to_string(&stored.mcp_reverts.outreach)
+                            .unwrap_or_else(|_| "{}".to_string());
                         let js = format!(
-                            "if (window.setHitListData) {{ window.setHitListData({}); }}",
-                            data_json
+                            "if (window.setHitListData) {{ window.setHitListData({}, {}); }}",
+                            data_json, reverts_json
                         );
                         let _ = tab.webview.evaluate_script(&js);
                     } else if is_settings_url(&tab.url) {
@@ -1239,9 +1305,11 @@ impl AppState {
 
                     let hitlist_json = serde_json::to_string(&stored.hit_list)
                         .unwrap_or_else(|_| "[]".to_string());
+                    let outreach_reverts_json = serde_json::to_string(&stored.mcp_reverts.outreach)
+                        .unwrap_or_else(|_| "{}".to_string());
                     let hitlist_js = format!(
-                        "if (window.setHitListData) {{ window.setHitListData({}); }}",
-                        hitlist_json
+                        "if (window.setHitListData) {{ window.setHitListData({}, {}); }}",
+                        hitlist_json, outreach_reverts_json
                     );
                     let context_data = serde_json::json!({
                         "candidateProfile": stored.candidate_profile,

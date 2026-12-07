@@ -241,7 +241,7 @@ impl TabFactory {
             builder.with_html(&html).build_as_child(win)?
         } else if is_hitlist {
             let stored = load_stored_data();
-            let html = prepare_hitlist_html(&stored.hit_list);
+            let html = prepare_hitlist_html(&stored.hit_list, &stored.mcp_reverts.outreach);
             builder.with_html(&html).build_as_child(win)?
         } else if is_settings {
             let stored = load_stored_data();
@@ -271,9 +271,11 @@ impl TabFactory {
             let stored = load_stored_data();
             let data_json =
                 serde_json::to_string(&stored.hit_list).unwrap_or_else(|_| "[]".to_string());
+            let reverts_json = serde_json::to_string(&stored.mcp_reverts.outreach)
+                .unwrap_or_else(|_| "{}".to_string());
             let js = format!(
-                "if (window.setHitListData) {{ window.setHitListData({}); }}",
-                data_json
+                "if (window.setHitListData) {{ window.setHitListData({}, {}); }}",
+                data_json, reverts_json
             );
             let _ = webview.evaluate_script(&js);
         } else if is_settings {
